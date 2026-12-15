@@ -54,6 +54,52 @@ public static class CanonicalPath
     }
 
     /// <summary>
+    /// The name a row shows for an item. A generic name (node_modules, Cache,
+    /// GPUCache, Data, build…) says nothing on its own, so it carries the folder
+    /// it belongs to: the project above the outermost node_modules
+    /// ("my-app (node_modules)"), the app folder under AppData or ProgramData
+    /// ("Spotify (Cache)"), else the nearest folder with a real name.
+    /// </summary>
+    public static string ItemName(string path)
+    {
+        string trimmed = path.TrimEnd('\\', '/');
+        string name = Path.GetFileName(trimmed);
+        if (name.Length == 0) return trimmed;
+        if (!IsGeneric(name)) return name;
+        var parts = trimmed.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        int last = parts.Length - 1;   // the item itself
+        string? owner = null;
+        int modules = Array.FindIndex(parts, p => p.Equals("node_modules", StringComparison.OrdinalIgnoreCase));
+        if (modules > 0 && modules <= last) owner = parts[modules - 1];
+        else if (AppRootIndex(parts) is int app && app < last)
+            owner = parts[app..last].FirstOrDefault(p => !IsGeneric(p));
+        owner ??= parts[..last].LastOrDefault(p => !IsGeneric(p) && !p.EndsWith(':'));
+        return owner is { Length: > 0 } ? $"{owner} ({name})" : name;
+    }
+
+    // shortcut: a vendor folder (Google\Chrome) names the vendor; widen if rows read wrong.
+    private static int? AppRootIndex(string[] parts)
+    {
+        for (int i = 1; i < parts.Length; i++)
+        {
+            bool appData = parts[i - 1].Equals("AppData", StringComparison.OrdinalIgnoreCase)
+                && parts[i] is var p && (p.Equals("Local", StringComparison.OrdinalIgnoreCase)
+                    || p.Equals("Roaming", StringComparison.OrdinalIgnoreCase) || p.Equals("LocalLow", StringComparison.OrdinalIgnoreCase));
+            if (appData || (i == 1 && parts[i].Equals("ProgramData", StringComparison.OrdinalIgnoreCase))) return i + 1;
+        }
+        return null;
+    }
+
+    private static readonly HashSet<string> GenericNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "node_modules", "Data", "User Data", "Default", "Temp", "tmp", "build", "dist", "out", "target", "obj", "bin",
+        ".next", ".nuxt", ".turbo", "logs", "Logs", ".venv", "venv", "Service Worker", "blob_storage", "IndexedDB", "Crashpad",
+    };
+
+    private static bool IsGeneric(string name) =>
+        GenericNames.Contains(name) || name.Contains("cache", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// <paramref name="path"/> is <paramref name="folder"/> or inside it: case-insensitive,
     /// '\' and '/' interchangeable, matching whole segments only.
     /// </summary>

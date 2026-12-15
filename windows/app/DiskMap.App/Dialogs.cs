@@ -546,7 +546,7 @@ public static class Dialogs
 
     /// <summary>"Add to the basket", or with the folder's name when an entry found several.</summary>
     internal static string SystemStorageStageTitle(SystemStorageCatalog.Found found, int count) =>
-        count == 1 ? "Add to the basket" : $"Add {System.IO.Path.GetFileName(found.Path.TrimEnd('\\', '/'))} to the basket";
+        count == 1 ? "Add to the basket" : $"Add {CanonicalPath.ItemName(found.Path)} to the basket";
 
     /// <summary>Opens a Windows Settings page. Launching a local Settings page, not networking; only ms-settings: is allowed.</summary>
     private static void OpenSettings(string uri)

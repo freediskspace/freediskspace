@@ -1132,7 +1132,7 @@ public sealed class DeveloperBoardPage : UserControl
                 var bytes = Rd.Figure(ByteFormat.Format(found.Bytes), 12, null, "RdInk2");
                 DockPanel.SetDock(bytes, Dock.Right);
                 line.Children.Add(bytes);
-                var name = Rd.Figure(System.IO.Path.GetFileName(found.Path.TrimEnd('\\', '/')), 12);
+                var name = Rd.Figure(CanonicalPath.ItemName(found.Path), 12);
                 DockPanel.SetDock(name, Dock.Left);
                 line.Children.Add(name);
                 if (item.Keep.Contains(found.Path))

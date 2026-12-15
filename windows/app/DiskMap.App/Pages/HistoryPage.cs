@@ -380,7 +380,7 @@ public sealed class HistoryPage : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(compact ? 120 : 250) });
-        string name = Dialogs.SafeDisplay(System.IO.Path.GetFileName(item.OriginalPath.TrimEnd('\\')));
+        string name = Dialogs.SafeDisplay(CanonicalPath.ItemName(item.OriginalPath));
         void put(FrameworkElement e, int c) { e.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(e, c); grid.Children.Add(e); }
         put(Rd.Text(name, 13.5, FontWeights.Medium, gone ? "RdInk3" : "RdInk"), 0);
         var where = Rd.Figure(Dialogs.SafeDisplay(CanonicalPath.DisplayPath(System.IO.Path.GetDirectoryName(item.OriginalPath) ?? "")), 11.5, null, "RdInk3");
