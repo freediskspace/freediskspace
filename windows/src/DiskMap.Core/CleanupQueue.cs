@@ -361,6 +361,21 @@ public sealed class CleanupQueue
 
     private static readonly string WindowsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
 
+    /// <summary>
+    /// The running app's own files — a single-file build unpacks them under
+    /// %TEMP%\.net\freedisk.space-…, where a Temp cleanup would find them in
+    /// use. Never staged: neither these folders nor any folder holding them.
+    /// shortcut: what is inside them stays stageable (test fixtures live under
+    /// the test's BaseDirectory); add a seam if a catalog ever offers it.
+    /// </summary>
+    private static readonly string[] OwnFolders = new[] { AppContext.BaseDirectory, Path.GetDirectoryName(Environment.ProcessPath) }
+        .Where(f => !string.IsNullOrEmpty(f)).Select(f => NormalizePath(f!))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static bool IsSameOrInside(string path, string folder) =>
+        path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+        && (path.Length == folder.Length || path[folder.Length] == '\\' || folder.EndsWith('\\'));
+
     private static HashSet<string> BuildKnownFolders()
     {
         string?[] folders =
@@ -402,7 +417,8 @@ public sealed class CleanupQueue
         // Exact folders only: the drive root and the known folders themselves
         // are never staged — what is inside them still can be.
         if (IsDriveRoot(normalized) || knownFolders.Contains(normalized)
-            || DriveRootSystemNames.Contains(FirstNameUnderRoot(normalized)))
+            || DriveRootSystemNames.Contains(FirstNameUnderRoot(normalized))
+            || OwnFolders.Any(own => IsSameOrInside(own, normalized)))
             return true;
         // Whatever the classifier calls Windows-managed or secret, as a folder
         // or as a file: .ssh, .gnupg, .aws, .azure, boot, $WinREAgent, and the
