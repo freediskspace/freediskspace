@@ -46,9 +46,14 @@ internal static class Shell32
         {
             var refused = RecycleItems([path]);
             if (refused.Count > 0) return new RecycleRefusedException(path);
-            return File.Exists(path) || Directory.Exists(path)
-                ? new IOException($"Recycle Bin operation didn't move {path} — it may be in use")
-                : null;
+            if (!File.Exists(path) && !Directory.Exists(path)) return null;
+            var apps = RestartManager.AppsUsing(path);
+            if (apps.Count > 0)
+                return new IOException($"{string.Join(", ", apps)} has it open — quit {(apps.Count == 1 ? "it" : "them")}, then move it again: {path}");
+            var running = RestartManager.RunningAppsAlong(path);
+            return new IOException(running.Count > 0
+                ? $"Still in use — {string.Join(", ", running)} is running; quit it, then move it again: {path}"
+                : $"Recycle Bin operation didn't move {path} — it may be in use");
         }
         catch (Exception ex) { return new IOException($"Recycle Bin operation failed for {path}: {ex.Message}", ex); }
     }

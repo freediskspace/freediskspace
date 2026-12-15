@@ -769,7 +769,7 @@ public sealed class BasketWindow : Window
 
     private static string Count(int n, string noun) => $"{n:N0} {noun}{(n == 1 ? "" : "s")}";
 
-    private static string FileName(string path) => System.IO.Path.GetFileName(path.TrimEnd('\\'));
+    private static string FileName(string path) => CanonicalPath.ItemName(path);
 
     /// <summary>Moving to the Recycle Bin frees nothing on its own; say when it does.</summary>
     public static string FreeSummary(CleanupQueue.ReclaimEstimate estimate)

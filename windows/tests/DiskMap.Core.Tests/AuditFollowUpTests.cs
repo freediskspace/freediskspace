@@ -120,6 +120,41 @@ public class AuditFollowUpTests : IDisposable
         Assert.Empty(refused);
     }
 
+    [Fact]
+    public void TheRunningAppsOwnFilesAreNeverStageable()
+    {
+        // A single-file build runs from %TEMP%\.net\freedisk.space-…\<hash>: a Temp cleanup once offered it.
+        string own = CleanupQueue.NormalizePath(AppContext.BaseDirectory);
+        Assert.True(CleanupQueue.IsExcludedPath(own));
+        Assert.True(CleanupQueue.IsExcludedPath(Path.GetDirectoryName(own)!));   // the folder holding it, like .net
+        Assert.False(CleanupQueue.IsExcludedPath(own + "-sibling"));
+        Assert.False(CleanupQueue.IsExcludedPath(_dir));
+    }
+
+    [Fact]
+    public void AFolderAnAppHoldsOpenNamesThatAppInsteadOfMoving()
+    {
+        string folder = Path.Combine(_dir, "held");
+        Directory.CreateDirectory(Path.Combine(folder, "sub"));
+        string file = Path.Combine(folder, "sub", "locked.bin");
+        File.WriteAllText(file, "x");
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.NotEmpty(RestartManager.AppsUsing(folder));   // this test process
+            var error = Shell32.RecycleItem(folder);
+            if (error is RecycleRefusedException) return;        // no bin on this volume — nothing to verify
+            Assert.NotNull(error);
+            Assert.Contains("has it open", error!.Message);
+            Assert.True(File.Exists(file));
+        }
+        Assert.Empty(RestartManager.AppsUsing(folder));
+
+        // A lock Restart Manager can't attribute falls back to the running app named on the path.
+        string self = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        Assert.Equal([self], RestartManager.RunningAppsAlong(Path.Combine(_dir, self, "Cache")));
+        Assert.Empty(RestartManager.RunningAppsAlong(folder));
+    }
+
     // ---- Scanning ----
 
     [Fact]
