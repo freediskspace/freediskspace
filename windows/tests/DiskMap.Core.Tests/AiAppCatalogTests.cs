@@ -342,7 +342,7 @@ public class AiAppCatalogTests
     {
         if (Environment.GetEnvironmentVariable("FREEDISK_AI_CHECK") is not { Length: > 0 } output) return;
         string home = AiHome.Current.Home;
-        var scan = await new DiskMap.Core.Scan.ScanEngine().ScanAsync(home, null, CancellationToken.None, false);
+        var scan = await new ScanEngine().ScanAsync(home, null, CancellationToken.None, false);
         var totals = scan.Tree.RollUpSizes();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var apps = AiAppCatalog.Build(scan.Tree, home, totals);

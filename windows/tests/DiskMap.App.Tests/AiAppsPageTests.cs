@@ -127,12 +127,6 @@ public class AiAppsPageTests
         Directory.CreateDirectory(output);
         string home = Path.Combine(output, "demo", "you");
         MakeDemo(home);
-        Environment.SetEnvironmentVariable("DISKMAP_HOME", home);
-        Environment.SetEnvironmentVariable("DISKMAP_STATE_DIR", Path.Combine(output, "state"));
-        Environment.SetEnvironmentVariable("DISKMAP_SHOT", "on");
-        Environment.SetEnvironmentVariable("DISKMAP_DETERMINISTIC", "1");
-        Environment.SetEnvironmentVariable("DISKMAP_SIZE_BASIS", "logical");
-        Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", "AiApps");
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>
         {
@@ -150,7 +144,19 @@ public class AiAppsPageTests
         // What Application.Run does in the app: awaits come back to this thread.
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        // Startup first, before App.xaml names a first window: none opens, and an administrator's
+        // startup drops every DISKMAP_ switch, so ours are set after it.
+        Settle();
         app.InitializeComponent();
+        Environment.SetEnvironmentVariable("DISKMAP_HOME", home);
+        Environment.SetEnvironmentVariable("DISKMAP_STATE_DIR", Path.Combine(output, "state"));
+        Environment.SetEnvironmentVariable("DISKMAP_SHOT", "on");
+        Environment.SetEnvironmentVariable("DISKMAP_DETERMINISTIC", "1");
+        Environment.SetEnvironmentVariable("DISKMAP_SIZE_BASIS", "logical");
+        Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", "AiApps");
+        // Never the real settings, history or scan cache of whoever runs this.
+        Assert.StartsWith(output, UserFolders.StateDirectory, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(home, UserFolders.Home);
         var model = ScanModel.Shared;
         App.ApplyTheme(false);
         Wait(model.ScanAsync(home));
