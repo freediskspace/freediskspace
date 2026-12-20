@@ -967,8 +967,7 @@ reachable here, and its behaviour has xUnit coverage.
 ## 15. AI apps (2026-12-20)
 
 The Mac's Developer › AI apps (pull requests #100 and #101), with the same names, words, order
-and rules. Built and tested without a Windows PC at hand: the paths are from vendor docs and bug
-reports, so **WIN-121 must be done before a release calls this finished.**
+and rules. Built on a Mac, then tested on a real Windows 11 PC on 2026-12-20 (WIN-121).
 
 - [x] **WIN-118: What AI apps can't give back is never staged (#58).** `CleanupQueue.AiAppPlaces`:
   memory, settings, sign-ins and live databases of Claude (three possible data folders), Codex,
@@ -981,9 +980,11 @@ reports, so **WIN-121 must be done before a release calls this finished.**
   one entry in the basket and one line in History: all parts move or none, never while it is open,
   never deleted permanently. Nothing of Codex or Cursor moves while they run, and a Codex chat that
   a forked one needs stays (#81). `AiSessionCleanupTests`, `AiAppsPageTests`.
-- [ ] **WIN-121: Check on a real PC (#94).** Every path, the virtual machine's file names, the form of
-  `procStart` in `~\.claude\sessions\*.json`, what Codex writes as `cwd`, the programs' names while
-  running, and one real session there and back. Then add `verified` to `ai-apps.json`.
+- [~] **WIN-121: Check on a real PC (#94).** Done: the folders of Claude, Codex and Cursor, whose sessions
+  and projects are all recognised. Found there and fixed: Claude's data sits one folder deeper
+  (`%LOCALAPPDATA%\Claude-Data\claude_*`) and its own note says to move nothing in it, so all of it is
+  protected; Codex has a second package for its runtime; `procStart` is a FILETIME. Left: the
+  programs' names while Codex and Cursor are open, and older installs (`%APPDATA%\Claude`).
 - [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps tab.
 
 Different from the Mac: the apps' icons (no sparkles or cursor in the bundled set).

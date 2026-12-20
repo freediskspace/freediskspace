@@ -1242,5 +1242,7 @@ the permanent-delete exception never applies to it.
 
 The engine's tests also run on a Mac (with the system's SQLite), and both
 engines gave the same sessions, titles and projects for one real home folder.
-The paths themselves are unverified until #94 is done on a PC. CI opens the real
-page on a made-up profile and keeps the pictures.
+The layout was then checked on a real PC (#94), where Claude's data folder turned
+out to be one level deeper than documented, with a note saying nothing in it may
+be moved: it is protected as a whole. `FREEDISK_AI_CHECK` prints counts only for
+your own PC. CI opens the real page on a made-up profile and keeps the pictures.

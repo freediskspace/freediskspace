@@ -80,10 +80,18 @@ public static class ClaudeSessions
         return times.Count == 0 || times.Any(t => Math.Abs((t - actual).TotalSeconds) < 5);
     }
 
-    /// <summary>"Sun Dec 20 07:51:25 2026", in UTC; read as local time too in case a version writes it that way.</summary>
+    /// <summary>
+    /// On Windows a FILETIME, "134422421070664442" (seen with 2.1.308). The Mac's form, "Sun Dec 20
+    /// 07:51:25 2026" in UTC, is read as well, and as local time too in case a version writes it that way.
+    /// </summary>
     private static List<DateTime> StartTimes(string? text)
     {
         if (text is null) return [];
+        if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long ticks))
+        {
+            try { return [DateTime.FromFileTimeUtc(ticks)]; }
+            catch (ArgumentOutOfRangeException) { return []; }
+        }
         string tidy = string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (!DateTime.TryParseExact(tidy, "ddd MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return [];
         return [DateTime.SpecifyKind(time, DateTimeKind.Utc), DateTime.SpecifyKind(time, DateTimeKind.Local).ToUniversalTime()];

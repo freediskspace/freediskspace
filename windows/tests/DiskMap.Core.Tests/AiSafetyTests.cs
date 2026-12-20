@@ -156,6 +156,10 @@ public class AiSafetyTests
         f.Open(A, pid: 99_999_999);
         f.Open(A, startedUtc: DateTime.UtcNow.AddDays(-10));
         Assert.True(ClaudeSessions.WhatIsOpen(f.Home).SameAs(ClaudeSessions.Live.Nothing));
+        // Windows' own form of the start time.
+        var mine = Process.GetCurrentProcess().StartTime.ToUniversalTime();
+        Assert.True(ClaudeSessions.IsRunning(Environment.ProcessId, mine.ToFileTimeUtc().ToString(), DateTime.UtcNow));
+        Assert.False(ClaudeSessions.IsRunning(Environment.ProcessId, mine.AddHours(-3).ToFileTimeUtc().ToString(), DateTime.UtcNow));
         // Written before the process with that number even started.
         Assert.False(ClaudeSessions.IsRunning(Environment.ProcessId, null, DateTime.UtcNow.AddDays(-10)));
         Assert.True(ClaudeSessions.IsRunning(Environment.ProcessId, "something new", DateTime.UtcNow));
