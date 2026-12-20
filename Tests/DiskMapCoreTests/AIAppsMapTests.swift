@@ -81,7 +81,40 @@ struct AIAppsMapTests {
         let alone = AIAppsMap.layout(many, in: size, focus: groups[0].id)
         #expect(alone.count == 1 && alone[0].rect.size == size)
         #expect(alone[0].tiles.count > groups[0].tiles.count, "more of its chats fit")
-        #expect(AIAppsMap.layout(many, in: size, focus: "gone").isEmpty)
+        #expect(AIAppsMap.layout(many, in: size, focus: "gone") == groups, "never an empty map")
+    }
+
+    /// One huge chat beside tiny ones, in a small window: the tiny ones were strips a few points wide.
+    @Test(arguments: [CGSize(width: 563, height: 304), CGSize(width: 760, height: 420), CGSize(width: 1_100, height: 700)])
+    func nothingIsTooThinToRead(size: CGSize) {
+        let lopsided = AIChat.all(in: [app("claude", "Claude", [project("garden", [session("huge", 410_000_000)] + (0..<8).map { session("g\($0)", 4_096) })]
+            + (0..<19).map { project("p\($0)", [session("s\($0)", 4_096)]) })])
+        for chats in [lopsided, many] {
+            for focus in [nil, "claude/p//Users/me/garden", AIAppsMap.smallProjects] {
+                let groups = AIAppsMap.layout(chats, in: size, focus: focus)
+                for group in groups {
+                    #expect(group.rect.width >= 119.9 && group.rect.height >= 63.9)
+                    #expect(group.header > 0)
+                    for tile in group.tiles { #expect(tile.rect.width >= 65.9 && tile.rect.height >= 33.9) }
+                }
+            }
+        }
+        let groups = AIAppsMap.layout(lopsided, in: size)
+        #expect(groups.first?.tiles.first?.id == "claude/s/huge")
+        #expect(groups[0].rect.width * groups[0].rect.height > size.width * size.height * 0.5, "still by far the biggest")
+    }
+
+    /// Two chats in a narrow block stand above each other: "2 more" in their place says nothing.
+    @Test func twoChatsAreBothShown() {
+        for (big, small) in [(370, 220), (640, 80)] as [(Int64, Int64)] {
+            let pair = AIChat.all(in: [app("codex", "Codex", [project("robot", [session("a", big), session("b", small)])])])
+            for size in [CGSize(width: 122, height: 130), CGSize(width: 200, height: 70)] {
+                let tiles = AIAppsMap.layout(pair, in: size)[0].tiles
+                #expect(tiles.map(\.id) == ["codex/s/a", "codex/s/b"])
+                #expect(tiles[0].rect.width * tiles[0].rect.height > tiles[1].rect.width * tiles[1].rect.height)
+                #expect(!tiles[0].rect.intersects(tiles[1].rect))
+            }
+        }
     }
 
     @Test func oddSizesAreSafe() {

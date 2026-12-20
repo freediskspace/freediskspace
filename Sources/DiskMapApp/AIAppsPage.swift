@@ -19,6 +19,8 @@ struct AIAppsPage: View {
     @State private var open: Set<String> = []
     @State private var sort: AIAppRow.Sort = .size
     @State private var started = false
+    /// A render shows the list without that becoming the person's choice.
+    @State private var rendersList = false
 
     private var apps: [AIAppStorage] { model.cachedAIApps }
 
@@ -36,6 +38,8 @@ struct AIAppsPage: View {
         .background(DiskMapTheme.page)
         .catalogGate(.aiApps, model: model, title: "Reading AI apps…")
         .onAppear(perform: start)
+        // Search looks at every project, not only the one shown.
+        .onChange(of: query) { _, query in if !query.isEmpty { focus = nil } }
         .onChange(of: apps) { _, _ in start(); if let focus, !chats.contains(where: { $0.groupID == focus }), focus != AIAppsMap.smallProjects { self.focus = nil } }
         .task {
             // Chats open and close while the page is up.
@@ -56,13 +60,14 @@ struct AIAppsPage: View {
         } else {
             let chats = chats
             let lit = filter.map { Set(AIAppsSummary.matches($0, in: chats).map(\.id)) }
-            let list = showsList || chats.isEmpty   // Cursor alone: its chats share one file, so there is nothing to map
+            let list = showsList || rendersList || chats.isEmpty   // Cursor alone: its chats share one file, so there is nothing to map
             VStack(alignment: .leading, spacing: widthClass.gap) {
                 header
                 AIAppsSummaryBar(segments: AIAppsSummary.segments(apps))
                 if !chats.isEmpty { filters(chats) }
                 VStack(alignment: .leading, spacing: 10) {
                     controls(list: list, hasChats: !chats.isEmpty, lit: lit?.count, of: chats.count)
+                    if list, let lit, widthClass == .compact { shownCount(lit.count, of: chats.count) }
                     if list {
                         AIAppsList(model: model, selection: $selection, open: $open, sort: sort, query: query, only: lit,
                                    hidesTitles: hidesTitles, compact: widthClass == .compact)
@@ -96,7 +101,7 @@ struct AIAppsPage: View {
         selection = biggest(chats) ?? first.id
         // Renders only: the list, with the biggest project open.
         if SnapshotHarness.restState == "ai-list" {
-            showsList = true
+            rendersList = true
             filter = nil
             if let project = first.projects.first { open.formUnion(["\(first.id)/p/\(project.id)", "\(first.id)/shared"]) }
             selection = biggest(chats)
@@ -148,15 +153,20 @@ struct AIAppsPage: View {
                 .help("Shows chat numbers instead of titles, for screenshots and shared screens.")
                 .accessibilityIdentifier("ai-hide-titles")
             Spacer(minLength: 4)
-            if list, let lit {
-                // The list leaves the others out, so it says so.
-                Text("\(lit) of \(countLabel(count, "chat"))").font(DiskMapType.secondary).foregroundStyle(DiskMapTheme.ink3).lineLimit(1)
-                Button("Show all") { filter = nil }.buttonStyle(LinkButtonStyle())
-            }
+            if list, let lit, widthClass != .compact { shownCount(lit, of: count) }
             DiskMapSearchField(placeholder: "Find a project or title", text: $query)
                 .frame(maxWidth: widthClass == .compact ? 180 : 260)
         }
         .frame(minHeight: 32)
+    }
+
+    /// The list leaves the others out, so it says so. On its own line in a small window.
+    private func shownCount(_ lit: Int, of count: Int) -> some View {
+        HStack(spacing: 10) {
+            Text("\(lit) of \(countLabel(count, "chat"))").font(DiskMapType.secondary).foregroundStyle(DiskMapTheme.ink3).lineLimit(1)
+            Button("Show all") { filter = nil }.buttonStyle(LinkButtonStyle())
+        }
+        .fixedSize()
     }
 
     // MARK: Map
