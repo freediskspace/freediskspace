@@ -199,6 +199,8 @@ public class AiAppsPageTests
             Assert.NotNull(Find(page, "ai-add-session"));
             var names = Descendants(page).OfType<Button>().Select(AutomationProperties.GetName).ToList();
             Assert.Contains(names, n => n.StartsWith("Water the plants, "));
+            // Windows' own control styles name Segoe: nothing on the page may fall back to it.
+            Assert.DoesNotContain(Descendants(page).OfType<TextBlock>(), t => t.Text.Length > 0 && t.FontFamily.Source.StartsWith("Segoe UI"));
             if (!list) WalkTheMap(page);
             window.Dispose();
         }
