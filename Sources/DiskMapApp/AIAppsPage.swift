@@ -19,6 +19,8 @@ struct AIAppsPage: View {
     @State private var open: Set<String> = []
     @State private var sort: AIAppRow.Sort = .size
     @State private var started = false
+    /// A render shows the list without that becoming the person's choice.
+    @State private var rendersList = false
 
     private var apps: [AIAppStorage] { model.cachedAIApps }
 
@@ -56,7 +58,7 @@ struct AIAppsPage: View {
         } else {
             let chats = chats
             let lit = filter.map { Set(AIAppsSummary.matches($0, in: chats).map(\.id)) }
-            let list = showsList || chats.isEmpty   // Cursor alone: its chats share one file, so there is nothing to map
+            let list = showsList || rendersList || chats.isEmpty   // Cursor alone: its chats share one file, so there is nothing to map
             VStack(alignment: .leading, spacing: widthClass.gap) {
                 header
                 AIAppsSummaryBar(segments: AIAppsSummary.segments(apps))
@@ -96,7 +98,7 @@ struct AIAppsPage: View {
         selection = biggest(chats) ?? first.id
         // Renders only: the list, with the biggest project open.
         if SnapshotHarness.restState == "ai-list" {
-            showsList = true
+            rendersList = true
             filter = nil
             if let project = first.projects.first { open.formUnion(["\(first.id)/p/\(project.id)", "\(first.id)/shared"]) }
             selection = biggest(chats)
