@@ -787,7 +787,7 @@ public static class Ui
     // headers, dot+word safety, the data palette ----
 
     /// <summary>SF Mono's Windows counterpart — figures, counts, dates, paths (§4.2).</summary>
-    private static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas");
+    private static readonly FontFamily MonoFont = AppFonts.Mono;
 
     /// <summary>Mono text — sizes, counts, paths (§4.2). 12 regular.</summary>
     public static TextBlock Mono(string text, double size = 12, FontWeight? weight = null, Brush? fg = null) =>

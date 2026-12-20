@@ -1756,7 +1756,7 @@ public sealed class DeveloperBoardPage : UserControl
     private static TextBox SelectableCommand(string command, int maxLines) => new()
     {
         Text = command, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-        FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Ui.Scaled(12), Foreground = Ui.Brush("RdInk"),
+        FontFamily = AppFonts.Mono, FontSize = Ui.Scaled(12), Foreground = Ui.Brush("RdInk"),
         TextWrapping = TextWrapping.Wrap, MaxLines = maxLines, Padding = new Thickness(0),
         VerticalAlignment = VerticalAlignment.Center,
     };

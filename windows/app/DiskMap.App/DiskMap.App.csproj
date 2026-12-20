@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DiskMap.Core\DiskMap.Core.csproj" />
     <Resource Include="app.ico" />
+    <Resource Include="Assets\Fonts\Inter*.ttf;Assets\Fonts\GeistMono*.ttf" />
+    <None Update="Assets\Fonts\LICENSE-Inter-GeistMono.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Assets\Icons\LICENSE-react-icons.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- TrayIcon.cs is the only file touching WinForms; keep its
          namespaces out of ImplicitUsings so WPF names stay unambiguous. -->

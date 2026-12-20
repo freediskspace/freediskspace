@@ -902,7 +902,7 @@ public sealed class UsageChart : Grid
 
     private sealed class Plot(IReadOnlyList<Point> points) : FrameworkElement
     {
-        private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
+        private static readonly FontFamily Mono = AppFonts.Mono;
 
         protected override void OnRender(DrawingContext dc)
         {

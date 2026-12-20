@@ -36,7 +36,7 @@
         <Style TargetType="Window">
             <Setter Property="Background" Value="{DynamicResource AppBackground}" />
             <Setter Property="Foreground" Value="{DynamicResource AppForeground}" />
-            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontFamily" Value="/Freedisk;component/Assets/Fonts/#Inter, Segoe UI Variable Text, Segoe UI" />
         </Style>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource AppForeground}" />
@@ -304,7 +304,9 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Menus and tips live outside the window, so they don't take its font. -->
         <Style TargetType="ContextMenu">
+            <Setter Property="FontFamily" Value="/Freedisk;component/Assets/Fonts/#Inter, Segoe UI Variable Text, Segoe UI" />
             <Setter Property="Foreground" Value="{DynamicResource AppForeground}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -356,6 +358,7 @@
         </Style>
 
         <Style TargetType="ToolTip">
+            <Setter Property="FontFamily" Value="/Freedisk;component/Assets/Fonts/#Inter, Segoe UI Variable Text, Segoe UI" />
             <Setter Property="Foreground" Value="{DynamicResource AppForeground}" />
             <Setter Property="Template">
                 <Setter.Value>

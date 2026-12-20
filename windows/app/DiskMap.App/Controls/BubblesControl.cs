@@ -94,7 +94,7 @@ public sealed class BubblesControl : FrameworkElement
                 var text = new FormattedText(
                     $"{tree.NameOf(nid)}\n{ByteFormat.Format(slice.Size)}",
                     System.Globalization.CultureInfo.CurrentUICulture,
-                    FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11,
+                    FlowDirection.LeftToRight, new Typeface(AppFonts.Text, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 11,
                     Brushes.White, dpi);
                 text.TextAlignment = TextAlignment.Center;
                 text.MaxTextWidth = r * 1.6;

@@ -174,6 +174,14 @@ public class AiAppsPageTests
         Assert.Equal(home, UserFolders.Home);
         var model = ScanModel.Shared;
         App.ApplyTheme(false);
+        // The embedded fonts are found, with their own weights: a wrong name would silently fall back to Segoe.
+        foreach (var (family, weight, wanted) in new[]
+                 { (AppFonts.Text, FontWeights.Normal, "Inter"), (AppFonts.Text, FontWeights.Medium, "Inter"), (AppFonts.Display, FontWeights.SemiBold, "Inter Display"), (AppFonts.Mono, FontWeights.Medium, "Geist Mono") })
+        {
+            Assert.True(new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal).TryGetGlyphTypeface(out var glyphs));
+            Assert.Contains(wanted, glyphs.Win32FamilyNames.Values.Concat(glyphs.FamilyNames.Values));
+            Assert.Equal((weight, StyleSimulations.None), (glyphs.Weight, glyphs.StyleSimulations));
+        }
         Wait(model.ScanAsync(home));
         foreach (var (name, dark, size, list) in new[]
                  { ("ai-map-light", false, "1280x800", false), ("ai-map-dark", true, "1440x900", false), ("ai-map-narrow", false, "900x640", false), ("ai-list-dark", true, "1280x800", true) })

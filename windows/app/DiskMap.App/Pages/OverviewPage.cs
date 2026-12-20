@@ -829,7 +829,7 @@ public sealed class OverviewPage : UserControl
             Text = UnreadableList(paths), IsReadOnly = true, TextWrapping = TextWrapping.NoWrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             MaxHeight = 320, Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(6, 4, 6, 4),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Ui.Scaled(12),
+            FontFamily = AppFonts.Mono, FontSize = Ui.Scaled(12),
         };
         System.Windows.Automation.AutomationProperties.SetName(list, "Folders that couldn’t be read");
         body.Children.Add(list);
@@ -861,7 +861,7 @@ public sealed class OverviewPage : UserControl
                 ScanCache.Remove(rootPath);
                 await Model.RescanAsync();
             }, 11);
-            full.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            full.FontFamily = AppFonts.Mono;
             full.Margin = new Thickness(6, 0, 0, 0);
             full.IsEnabled = !Model.IsScanning;
             row.Children.Add(full);

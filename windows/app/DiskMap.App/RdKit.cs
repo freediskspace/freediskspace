@@ -10,7 +10,7 @@ namespace DiskMap.App;
 /// <summary>
 /// WIN-103: the Mac v0.3.0 redesign kit (Sources/DiskMapApp/Kit/Redesign.swift) for the
 /// code-built WPF pages. Same metrics as the Mac views: radii, heights, paddings, strokes
-/// and colours come from there; only the fonts differ (Segoe UI Variable / Cascadia Mono).
+/// and colours come from there; only the fonts differ (Inter / Geist Mono, see AppFonts).
 /// Brushes are read at build time; a theme change rebuilds the pages.
 /// </summary>
 public static class Rd
@@ -24,7 +24,7 @@ public static class Rd
     public static Brush InBasketFill => WithOpacity(B("AppAccent"), 0.16);
     public static Brush InBasketHover => WithOpacity(B("AppAccent"), 0.24);
     public static Border InBasketEdge() => new() { Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Background = B("AppAccent") };
-    private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
+    private static readonly FontFamily Mono = AppFonts.Mono;
 
     // ---- Type (DiskMapType + Redesign.swift) ----
 
@@ -37,15 +37,11 @@ public static class Rd
     /// <summary>The hero figure on Overview ("120 GB"), sized by the caller.</summary>
     public static TextBlock Hero(string text, double size) => Text(text, size, FontWeights.SemiBold);
 
-    /// <summary>Segoe UI Variable's display cut for big type (SF switches to Display at 20 pt).</summary>
-    private static readonly FontFamily DisplayFont = new("Segoe UI Variable Display, Segoe UI");
-    private static readonly FontFamily TextFont = new("Segoe UI Variable Text, Segoe UI");
-
-    public static FontFamily FontFor(double size) => size >= 20 ? DisplayFont : TextFont;
+    public static FontFamily FontFor(double size) => size >= 20 ? AppFonts.Display : AppFonts.Text;
 
     /// <summary>
     /// SF's natural line height (ascender + descender ≈ 1.19 × size; SF Mono ≈ 1.21). Segoe's
-    /// is ≈ 1.33, so unpinned text sat a little lower and every stack drifted down a few
+    /// is ≈ 1.33 and Inter's 1.21, so unpinned text sat a little lower and every stack drifted down a few
     /// points against the Mac. Text in the kit uses the Mac's line height.
     /// </summary>
     public const double TextLineHeight = 1.19;

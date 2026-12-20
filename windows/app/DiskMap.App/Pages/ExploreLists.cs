@@ -309,7 +309,7 @@ internal static class ListKit
     public static FrameworkElement SearchField(string text, ListQuery parsed, int? matchCount, string placeholder,
         Action<string> onChange, out TextBox input)
     {
-        var mono = new FontFamily("Cascadia Mono, Consolas");
+        var mono = AppFonts.Mono;
         var box = new TextBox
         {
             Text = text, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
@@ -719,7 +719,7 @@ internal static class ListKit
     public static TextBlock FooterText(params (string Text, string Color)[] runs)
     {
         var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var mono = new FontFamily("Cascadia Mono, Consolas");
+        var mono = AppFonts.Mono;
         foreach (var (s, color) in runs)
             text.Inlines.Add(new System.Windows.Documents.Run(s) { FontFamily = mono, FontSize = Ui.Scaled(12), Foreground = Ui.Brush(color) });
         return text;
@@ -1202,7 +1202,7 @@ public sealed class BiggestFilesExplorePage : UserControl
         DockPanel.SetDock(buttons, Dock.Right);
         dock.Children.Add(buttons);
         var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var mono = new FontFamily("Cascadia Mono, Consolas");
+        var mono = AppFonts.Mono;
         void run(string s, string color) => text.Inlines.Add(new System.Windows.Documents.Run(s)
         {
             FontFamily = mono, FontSize = Ui.Scaled(12), Foreground = Ui.Brush(color),

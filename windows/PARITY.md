@@ -889,7 +889,8 @@ same spirit as the macOS "do better" list. Track here so they aren't lost.
 The Mac app shipped a new design in v0.3.0 and the storage-accuracy work after it. The goal
 is a Windows app that looks and behaves the same: same information architecture, layout,
 colours, spacing, radii, states and features, page by page. Font is the one deliberate
-difference (SF Pro / SF Mono on Mac, Segoe UI Variable / Cascadia Mono here, sizes matched).
+difference: SF can't be shipped on Windows, so the app embeds Inter and Geist Mono (free, drawn much like
+SF Pro and SF Mono; `AppFonts.cs`), sizes matched. Until 2026-12-20 it was Segoe UI Variable / Cascadia Mono.
 
 **How "identical" is measured.** The Mac snapshot harness renders every page on the demo
 Mac (`scripts/make-demo-fixture.sh`, `--size-basis logical --deterministic`, 1440x900 @2x,
