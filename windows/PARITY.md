@@ -983,8 +983,9 @@ and rules. Built on a Mac, then tested on a real Windows 11 PC on 2026-12-20 (WI
 - [~] **WIN-121: Check on a real PC (#94).** Done: the folders of Claude, Codex and Cursor, whose sessions
   and projects are all recognised. Found there and fixed: Claude's data sits one folder deeper
   (`%LOCALAPPDATA%\Claude-Data\claude_*`) and its own note says to move nothing in it, so all of it is
-  protected; Codex has a second package for its runtime; `procStart` is a FILETIME. Left: the
-  programs' names while Codex and Cursor are open, and older installs (`%APPDATA%\Claude`).
+  protected; Codex has a second package for its runtime, and a service that runs with Codex closed; `procStart` is
+  a FILETIME. With Codex and Cursor open, nothing of theirs can be moved. Left: older installs
+  (`%APPDATA%\Claude`).
 - [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps tab.
 
 Different from the Mac: the apps' icons (no sparkles or cursor in the bundled set).
