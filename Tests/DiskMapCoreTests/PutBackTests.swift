@@ -14,7 +14,7 @@ struct PutBackTests {
         init() throws {
             base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("diskmap-putback-\(UUID().uuidString)")
             root = base.appendingPathComponent("home")
-            trash = base.appendingPathComponent("FakeTrash")
+            trash = base.appendingPathComponent(".Trash")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         }

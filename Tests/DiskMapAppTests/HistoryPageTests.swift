@@ -10,7 +10,7 @@ import Testing
 struct HistoryPageTests {
     @Test func puttingBackOneItemMovesItAndRecordsIt() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("putback-\(UUID().uuidString)", isDirectory: true)
-        let trash = dir.appendingPathComponent("Trash", isDirectory: true)
+        let trash = dir.appendingPathComponent(".Trash", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         let trashed = trash.appendingPathComponent("report.pdf")
         try Data("x".utf8).write(to: trashed)
