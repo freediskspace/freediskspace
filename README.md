@@ -11,12 +11,12 @@ See what's filling your disk, learn what each thing is, and free space without t
 
 [![Latest release](https://img.shields.io/github/v/release/freediskspace/freediskspace?label=release&color=7966DA)](https://github.com/freediskspace/freediskspace/releases/latest)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-7966DA?logo=apple&logoColor=white)](https://github.com/freediskspace/freediskspace/releases/latest/download/freedisk.space.dmg)
-[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7966DA?logo=windows&logoColor=white)](https://github.com/freediskspace/freediskspace/releases/download/v0.5.0/freedisk.space-0.5.0-windows-x64.exe)
+[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7966DA?logo=windows&logoColor=white)](https://github.com/freediskspace/freediskspace/releases/download/v0.6.0/freedisk.space-0.6.0-windows-x64.exe)
 [![MIT license](https://img.shields.io/badge/license-MIT-7966DA)](LICENSE)
 [![Works offline](https://img.shields.io/badge/works-offline-7966DA)](#privacy)
 
 **[Download for Mac](https://github.com/freediskspace/freediskspace/releases/latest/download/freedisk.space.dmg)** &nbsp;·&nbsp;
-**[Download for Windows](https://github.com/freediskspace/freediskspace/releases/download/v0.5.0/freedisk.space-0.5.0-windows-x64.exe)** &nbsp;·&nbsp;
+**[Download for Windows](https://github.com/freediskspace/freediskspace/releases/download/v0.6.0/freedisk.space-0.6.0-windows-x64.exe)** &nbsp;·&nbsp;
 [freedisk.space](https://www.freedisk.space)
 
 </div>
@@ -70,6 +70,15 @@ Build output, dependencies and tool caches, grouped by tool and by the folder th
   <img src="docs/readme/developerStorage-light.webp" alt="Developer: 52.9 GB across Xcode, Rust, Node.js, Python and other tools, listed by the folder they live in">
 </picture>
 
+### AI apps
+
+What Claude, Codex and Cursor keep on your disk. Every Claude and Codex chat is a block on the map, sized by what it takes. See which ones you haven't opened in a month, and move a Claude chat to the Trash with all its parts. Memory, settings and sign-ins are never touched.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/aiApps-dark.webp">
+  <img src="docs/readme/aiApps-light.webp" alt="AI apps: 21.1 GB in AI apps, buttons for chats not opened in a month, the biggest ones and those whose project folder is gone, and a map of every chat by project">
+</picture>
+
 ### History and Put Back
 
 Every cleanup is recorded. While an item is still in the Trash, Put Back returns it to the same place with the same name.
@@ -100,7 +109,7 @@ For a complete scan, grant Full Disk Access in **System Settings › Privacy & S
 
 ### Windows
 
-1. Download **[freedisk.space-0.5.0-windows-x64.exe](https://github.com/freediskspace/freediskspace/releases/download/v0.5.0/freedisk.space-0.5.0-windows-x64.exe)** for Windows 10 or 11 (x64). It's a single file, and .NET doesn't need to be installed.
+1. Download **[freedisk.space-0.6.0-windows-x64.exe](https://github.com/freediskspace/freediskspace/releases/download/v0.6.0/freedisk.space-0.6.0-windows-x64.exe)** for Windows 10 or 11 (x64). It's a single file, and .NET doesn't need to be installed.
 2. The file isn't code signed yet, so SmartScreen may warn about an unknown publisher. Choose **More info › Run anyway**.
 
 Checksums are listed on each [release](https://github.com/freediskspace/freediskspace/releases).
