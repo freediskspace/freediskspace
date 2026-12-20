@@ -78,6 +78,8 @@ public partial class MainWindow : Window
                 string? scanPath = App.StartupPath
                     ?? Environment.GetEnvironmentVariable("DISKMAP_AUTOSCAN");
                 Trace("loaded");
+                // Closed by force or crashed halfway through a move: it belongs in History too.
+                if (!Harness.IsActive) _ = Task.Run(() => CleanupHistory.AdoptLast());
                 // First launch: what do you do, what do you use — once. The render harness never stops for it.
                 if (!Harness.IsActive && !AppSettings.Load().Onboarded) ShowOnboarding();
                 if (scanPath is { Length: > 0 }
@@ -98,6 +100,18 @@ public partial class MainWindow : Window
                     await Task.Delay(
                         int.TryParse(Environment.GetEnvironmentVariable("DISKMAP_SHOT_SETTLE"), out int s) ? s : 1200);
                     SaveShot(shotPath);
+                    // The basket with the demo's biggest sessions in it; nothing moves.
+                    if (Harness.StageSessions is > 0 and var sessions && _model.Tree is { } tree && _model.RootPath is { } root)
+                    {
+                        var claude = AiAppCatalog.Build(tree, root, _model.Totals).FirstOrDefault(a => a.Id == "claude");
+                        foreach (var session in (claude?.Projects ?? []).SelectMany(p => p.Sessions).OrderByDescending(s => s.Bytes).Take(sessions))
+                            await _model.StageSessionAsync(session);
+                        await _model.Cleanup.WaitForMeasurements();
+                        _model.RefreshStaged();
+                        var basket = BasketWindow.ForShot(this);
+                        SaveWindowShot(basket, Path.ChangeExtension(shotPath, null) + "-basket.png");
+                        basket.Close();
+                    }
                     // The popups too: the tray flyout and the risky-item
                     // warning, rendered next to the window shot.
                     if (Environment.GetEnvironmentVariable("DISKMAP_SHOT_POPUPS") == "1")
@@ -405,7 +419,7 @@ public partial class MainWindow : Window
             BasketHost.Content = null;
             return;
         }
-        int count = _model.StagedItems.Count;
+        int count = _model.Basket.Count;
         long bytes = _model.ReclaimEstimate.Bytes;
         var stack = new StackPanel();
         var head = new DockPanel();

@@ -255,7 +255,9 @@ public sealed class HistoryPage : UserControl
         if (q.Length == 0) return _history.Entries;
         return _history.Entries.Select(e =>
         {
-            var hits = e.Record.Items.Where(i => i.OriginalPath.ToLowerInvariant().Contains(q)).ToList();
+            // A session is found, and shown, whole.
+            var hits = e.Record.Rows.Where(r => r.Name.ToLowerInvariant().Contains(q) || r.Items.Any(i => i.OriginalPath.ToLowerInvariant().Contains(q)))
+                .SelectMany(r => r.Items).ToList();
             return hits.Count == 0 ? null : new CleanupHistory.Entry { Number = e.Number, Record = new CleanupRecord(e.Record.Date, hits), Restored = e.Restored };
         }).Where(e => e is not null).Cast<CleanupHistory.Entry>().ToList();
     }
@@ -300,7 +302,8 @@ public sealed class HistoryPage : UserControl
 
     private FrameworkElement CleanupCard(CleanupHistory.Entry entry, bool open)
     {
-        var items = entry.Record.Items.OrderByDescending(i => i.Bytes).ToList();
+        // A Claude session is one line, however many files it had.
+        var items = entry.Record.Rows.OrderByDescending(i => i.Bytes).ToList();
         var states = items.Select(i => CleanupHistory.State(i, entry, Exists)).ToList();
         var back = items.Where((_, k) => states[k] == CleanupHistory.ItemState.InTrash).ToList();
         long total = items.Sum(i => i.Bytes);
@@ -353,7 +356,7 @@ public sealed class HistoryPage : UserControl
             {
                 var foot = new DockPanel { Height = 56, Margin = new Thickness(18, 0, 18, 0) };
                 var put = Rd.AccentButton(back.Count == items.Count ? $"Put Back all {back.Count}" : $"Put Back {back.Count} in Recycle Bin",
-                    () => PutBack(back, entry.Number));
+                    () => PutBack(back.SelectMany(r => r.Items).ToList(), entry.Number));
                 put.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(put, Dock.Right);
                 foot.Children.Add(put);
@@ -368,7 +371,7 @@ public sealed class HistoryPage : UserControl
         return Rd.Surface(stack, "RdCard", 12);
     }
 
-    private FrameworkElement ItemRow(CleanupRecord.Item item, CleanupHistory.ItemState state, int number)
+    private FrameworkElement ItemRow(CleanupRecord.Row item, CleanupHistory.ItemState state, int number)
     {
         bool gone = state == CleanupHistory.ItemState.TrashEmptied;
         bool compact = _class == Rd.WidthClass.Compact;
@@ -380,11 +383,11 @@ public sealed class HistoryPage : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(compact ? 120 : 250) });
-        string name = Dialogs.SafeDisplay(System.IO.Path.GetFileName(item.OriginalPath.TrimEnd('\\')));
+        string name = Dialogs.SafeDisplay(item.Name);
         void put(FrameworkElement e, int c) { e.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(e, c); grid.Children.Add(e); }
         put(Rd.Text(name, 13.5, FontWeights.Medium, gone ? "RdInk3" : "RdInk"), 0);
-        var where = Rd.Figure(Dialogs.SafeDisplay(CanonicalPath.DisplayPath(System.IO.Path.GetDirectoryName(item.OriginalPath) ?? "")), 11.5, null, "RdInk3");
-        where.ToolTip = Dialogs.SafeDisplay(item.OriginalPath);   // the column cuts it; the whole path on hover
+        var where = Rd.Figure(Dialogs.SafeDisplay(CanonicalPath.DisplayPath(item.Folder)) + (item.Items.Count > 1 ? $" · {item.Items.Count} places" : ""), 11.5, null, "RdInk3");
+        where.ToolTip = string.Join("\n", item.Items.Select(i => Dialogs.SafeDisplay(i.OriginalPath)));   // the column cuts it; the whole path on hover
         put(where, 2);
         var size = Rd.Figure(ShellFormat.HeroBytes(item.Bytes), 12, null, gone ? "RdInk3" : "RdInk");
         size.HorizontalAlignment = HorizontalAlignment.Right;
@@ -402,7 +405,7 @@ public sealed class HistoryPage : UserControl
                     t.Margin = new Thickness(6, 0, 12, 0);
                     row.Children.Add(t);
                 }
-                var button = Rd.SecondaryButton("Put Back", () => PutBack([item], number));
+                var button = Rd.SecondaryButton("Put Back", () => PutBack(item.Items.ToList(), number));
                 System.Windows.Automation.AutomationProperties.SetName(button, $"Put back {name}");
                 row.Children.Add(button);
                 status = row;

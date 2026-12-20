@@ -34,6 +34,8 @@ public sealed class AppSettings
     [JsonPropertyName("activeDays")] public int ActiveDays { get; set; } = 14;
     /// <summary>Developer: what "Add old ones to basket" picks when the Last used filter is off.</summary>
     [JsonPropertyName("oldAfterDays")] public int OldAfterDays { get; set; } = 180;
+    /// <summary>AI apps and the basket show session numbers instead of titles (Mac: HideAISessionTitles).</summary>
+    [JsonPropertyName("hideAiTitles")] public bool HideAiTitles { get; set; }
     /// <summary>True once onboarding was finished or skipped — it shows on first launch only.</summary>
     [JsonPropertyName("onboarded")] public bool Onboarded { get; set; }
 

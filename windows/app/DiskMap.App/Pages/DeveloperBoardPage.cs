@@ -22,9 +22,9 @@ public sealed class DeveloperBoardPage : UserControl
 {
     private static ScanModel Model => ScanModel.Shared;
 
-    public enum Tab { WhereItLives, Projects, ByTool, Tools, AllItems, Opportunities }
+    public enum Tab { WhereItLives, Projects, ByTool, Tools, AiApps, AllItems, Opportunities }
 
-    internal static readonly Tab[] PrimaryTabs = [Tab.WhereItLives, Tab.Projects, Tab.ByTool, Tab.Tools];
+    internal static readonly Tab[] PrimaryTabs = [Tab.WhereItLives, Tab.Projects, Tab.ByTool, Tab.Tools, Tab.AiApps];
 
     internal static string TabTitle(Tab tab) => tab switch
     {
@@ -32,6 +32,7 @@ public sealed class DeveloperBoardPage : UserControl
         Tab.Projects => "Projects",
         Tab.ByTool => "By tool",
         Tab.Tools => "WSL & SDKs",
+        Tab.AiApps => "AI apps",
         Tab.AllItems => "Every item",
         _ => "Biggest wins",
     };
@@ -73,6 +74,10 @@ public sealed class DeveloperBoardPage : UserControl
     private double _listOffset;
     private Tab _offsetTab;
 
+    private readonly AiAppsBoard _ai;
+    /// <summary>Sessions open and close while the AI apps tab is up.</summary>
+    private readonly DispatcherTimer _live = new() { Interval = TimeSpan.FromSeconds(5) };
+
     private readonly Grid _layout = new();
     private readonly ContentControl _tableHost = new() { Focusable = false };
     private readonly Border _inspectorHost = new();
@@ -90,13 +95,54 @@ public sealed class DeveloperBoardPage : UserControl
         _profile = UserProfiles.EcosystemsFor(_setup.Roles, _setup.Tools);
         // Told where their code lives: open on the projects there.
         if (_setup.CodeFolders.Count > 0) _tab = Tab.Projects;
+        if (Enum.TryParse<Tab>(Harness.DeveloperTab, ignoreCase: true, out var asked)) _tab = asked;
+        _ai = new AiAppsBoard(Rebuild, ShowAiInspector);
         Background = Ui.Brush("RdPage");
         Content = _layout;
         ModelEvents.WhileLoaded(this, Rebuild);
-        Loaded += (_, _) => Model.StagedChanged += OnStaged;
-        Unloaded += (_, _) => { Model.StagedChanged -= OnStaged; _filterDelay.Stop(); };
+        Loaded += (_, _) =>
+        {
+            Model.StagedChanged += OnStaged;
+            Model.DeveloperTabRequested += OnTabRequested;
+            if (OpenRequestedTab()) Rebuild();
+            else WatchSessions();
+        };
+        Unloaded += (_, _) => { Model.StagedChanged -= OnStaged; Model.DeveloperTabRequested -= OnTabRequested; _filterDelay.Stop(); _live.Stop(); };
+        _live.Tick += (_, _) => LookForOpenSessions();
         _filterDelay.Tick += (_, _) => { _filterDelay.Stop(); Refilter(); };
         SizeChanged += (_, _) => { if (Rd.ClassFor(WindowWidth) != _class) Rebuild(); };
+    }
+
+    private void OnTabRequested() { if (OpenRequestedTab()) Rebuild(); }
+
+    /// <summary>The tab Ctrl+K asked for.</summary>
+    private bool OpenRequestedTab()
+    {
+        string? wanted = Model.RequestedDeveloperTab;
+        Model.RequestedDeveloperTab = null;
+        if (!Enum.TryParse<Tab>(wanted, ignoreCase: true, out var tab) || tab == _tab) return false;
+        _tab = tab;
+        return true;
+    }
+
+    private void WatchSessions()
+    {
+        bool watch = IsLoaded && _tab == Tab.AiApps;
+        if (watch == _live.IsEnabled) return;
+        _live.IsEnabled = watch;
+        if (watch) LookForOpenSessions();
+    }
+
+    private async void LookForOpenSessions()
+    {
+        if (await Model.RefreshLiveSessionsAsync() && IsLoaded && _tab == Tab.AiApps) Rebuild();
+    }
+
+    /// <summary>The selection moved: only the side panel changes, unless it wasn't there yet.</summary>
+    private void ShowAiInspector()
+    {
+        if (_layout.Children.Contains(_inspectorHost)) _inspectorHost.Child = _ai.Inspector(Model.AiApps);
+        else Dispatcher.InvokeAsync(Rebuild);
     }
 
     private void OnStaged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(Rebuild);
@@ -236,6 +282,8 @@ public sealed class DeveloperBoardPage : UserControl
         if (_listScroll is not null && _offsetTab == _tab) _listOffset = _listScroll.VerticalOffset;
         else _listOffset = 0;
         _class = Rd.ClassFor(WindowWidth);
+        OpenRequestedTab();
+        WatchSessions();
         _staged = Model.StagedItems.Select(s => s.Path.TrimEnd('\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _layout.Children.Clear();
         _layout.ColumnDefinitions.Clear();
@@ -264,9 +312,10 @@ public sealed class DeveloperBoardPage : UserControl
             return;
         }
         var catalog = Profiled(full);
+        if (_tab == Tab.AiApps && Model.AiApps is null) Model.BuildAiApps(() => { if (IsLoaded && _tab == Tab.AiApps) Rebuild(); });
 
         var main = MainColumn(tree, root, catalog, full);
-        bool showInspector = _class != Rd.WidthClass.Compact || _selection is not null;
+        bool showInspector = _class != Rd.WidthClass.Compact || (_tab == Tab.AiApps ? _ai.Selection is not null : _selection is not null);
         _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _layout.Children.Add(main);
         if (showInspector)
@@ -296,6 +345,7 @@ public sealed class DeveloperBoardPage : UserControl
             Tab.AllItems => ItemsList(FilteredItems(catalog), _ecosystemFilter is { } eco ? $"{eco.Title()} items" : "Every item", catalog),
             Tab.Opportunities => ItemsList(Filter(catalog.Opportunities), "Biggest wins", catalog),
             Tab.ByTool => ToolsList(tree, root),
+            Tab.AiApps => _ai.List(Model.AiApps, _class),
             _ => ToolStorageList(ToolStorage(tree, root, Model.Totals)),
         };
         if (_listScroll is { } scroll && _listOffset > 0)
@@ -304,7 +354,7 @@ public sealed class DeveloperBoardPage : UserControl
             scroll.Loaded += (_, _) => scroll.ScrollToVerticalOffset(offset);
         }
         if (_layout.Children.Contains(_inspectorHost))
-            _inspectorHost.Child = Inspector(tree, root, catalog);
+            _inspectorHost.Child = _tab == Tab.AiApps ? _ai.Inspector(Model.AiApps) : Inspector(tree, root, catalog);
     }
 
     private void Refilter()
@@ -330,10 +380,13 @@ public sealed class DeveloperBoardPage : UserControl
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var top = new StackPanel { Margin = new Thickness(pad, _class == Rd.WidthClass.Compact ? 14 : 20, pad, 12) };
-        var parts = new List<FrameworkElement> { Header(catalog.Summary) };
-        if (ProfileStrip(full) is { } strip) parts.Add(strip);
-        if (Notice(catalog.Summary) is { } notice) parts.Add(notice);
-        if (ToolTiles(catalog) is { } tiles) parts.Add(tiles);
+        var parts = new List<FrameworkElement> { _tab == Tab.AiApps ? AiHeader(Model.AiApps) : Header(catalog.Summary) };
+        if (_tab != Tab.AiApps)
+        {
+            if (ProfileStrip(full) is { } strip) parts.Add(strip);
+            if (Notice(catalog.Summary) is { } notice) parts.Add(notice);
+            if (ToolTiles(catalog) is { } tiles) parts.Add(tiles);
+        }
         parts.Add(TabRow(tree, root, catalog));
         for (int i = 0; i < parts.Count; i++)
         {
@@ -348,6 +401,25 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     // ---- Header ----
+
+    private static FrameworkElement AiHeader(IReadOnlyList<AiAppStorage>? apps)
+    {
+        var titles = new StackPanel();
+        var title = Rd.PageTitle("");
+        title.Inlines.Add(new Run("AI apps") { Foreground = Ui.Brush("RdInk") });
+        string total = apps is null ? "" : ShellFormat.HeroBytes(apps.Sum(a => a.Bytes));
+        if (apps is not null)
+        {
+            title.Inlines.Add(new Run(" · ") { Foreground = Ui.Brush("RdInk3") });
+            title.Inlines.Add(new Run(total) { Foreground = Ui.Brush("RdInk") });
+        }
+        System.Windows.Automation.AutomationProperties.SetName(title, apps is null ? "AI apps" : $"AI apps, {total}");
+        titles.Children.Add(title);
+        var sub = Rd.Text("What Claude, Codex and Cursor keep on this PC, by project and session.", 13, null, "RdInk2");
+        sub.Margin = new Thickness(0, 6, 0, 0);
+        titles.Children.Add(sub);
+        return titles;
+    }
 
     private FrameworkElement Header(DeveloperSummary summary)
     {
@@ -552,7 +624,14 @@ public sealed class DeveloperBoardPage : UserControl
             lastUsed.ToolTip = "Projects: the newer of their last git activity (clone, commit, checkout) and their last source edit. Everything else: the newest file in it.";
             Grid.SetColumn(lastUsed, 2);
             grid.Children.Add(lastUsed);
-            var field = SearchField("Filter by name, path or tool", _class == Rd.WidthClass.Compact ? 180 : 260);
+            var field = SearchField("Filter by name, path or tool", _class == Rd.WidthClass.Compact ? 180 : 260, _query, q => _query = q);
+            field.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(field, 3);
+            grid.Children.Add(field);
+        }
+        if (_tab == Tab.AiApps)
+        {
+            var field = SearchField("Filter by project or title", _class == Rd.WidthClass.Compact ? 180 : 260, _ai.Query, q => _ai.Query = q);
             field.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(field, 3);
             grid.Children.Add(field);
@@ -592,26 +671,26 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     /// <summary>DiskMapSearchField: glass, field, clear; 32 tall, raised fill, line (accent while focused).</summary>
-    private FrameworkElement SearchField(string placeholder, double width)
+    private FrameworkElement SearchField(string placeholder, double width, string text, Action<string> changed)
     {
         var box = new TextBox
         {
-            Text = _query, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+            Text = text, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
             FontFamily = Rd.FontFor(13), FontSize = Ui.Scaled(13), Foreground = Ui.Brush("RdInk"), CaretBrush = Ui.Brush("RdInk"),
             VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0),
         };
         System.Windows.Automation.AutomationProperties.SetName(box, placeholder);
         var hint = Rd.Text(placeholder, 13, null, "RdInk3");
         hint.IsHitTestVisible = false;
-        hint.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        hint.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var clear = Rd.IconButton(Icons.Cancel, "Clear search", () => { box.Text = ""; box.Focus(); }, 18);
-        clear.Visibility = _query.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        clear.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         clear.ToolTip = "Clear (Esc)";
         box.TextChanged += (_, _) =>
         {
             hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             clear.Visibility = box.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            _query = box.Text;
+            changed(box.Text);
             _filterDelay.Stop();
             _filterDelay.Start();
         };
@@ -1381,7 +1460,7 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     /// <summary>Scrolling content (padding 20, spacing 16) above the actions pinned at the bottom (padding 20).</summary>
-    private static FrameworkElement PanelFrame(List<FrameworkElement> parts, FrameworkElement actions, string name)
+    internal static FrameworkElement PanelFrame(List<FrameworkElement> parts, FrameworkElement actions, string name)
     {
         var stack = new StackPanel { Margin = new Thickness(20) };
         for (int i = 0; i < parts.Count; i++)
@@ -1406,7 +1485,7 @@ public sealed class DeveloperBoardPage : UserControl
         return grid;
     }
 
-    private static FrameworkElement Facts(IReadOnlyList<(string Label, string Value)> facts)
+    internal static FrameworkElement Facts(IReadOnlyList<(string Label, string Value)> facts)
     {
         var stack = new StackPanel();
         foreach (var (label, value) in facts)
@@ -1770,7 +1849,7 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     /// <summary>DiskMapEmptyState: glyph (or Dusty), title, message, an optional primary button.</summary>
-    private static FrameworkElement EmptyState(string symbol, string title, string message, bool dusty = false,
+    internal static FrameworkElement EmptyState(string symbol, string title, string message, bool dusty = false,
         (string Title, Action Action)? primary = null, string background = "RdPage")
     {
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -1806,7 +1885,7 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     /// <summary>DiskMapLoadingState: an indeterminate bar, the title, the detail.</summary>
-    private static FrameworkElement LoadingState(string title, string detail)
+    internal static FrameworkElement LoadingState(string title, string detail)
     {
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         stack.Children.Add(new ProgressBar { IsIndeterminate = true, Width = 120, Height = 4 });

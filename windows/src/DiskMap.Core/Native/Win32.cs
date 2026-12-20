@@ -377,6 +377,27 @@ internal static partial class Win32
         return @"\\?\" + path;
     }
 
+    // ---- Running programs ----
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle hProcess, uint dwFlags, [Out] char[] lpExeName, ref uint lpdwSize);
+
+    /// <summary>The program file of a process; null when it has ended or Windows won't say.</summary>
+    public static string? ProgramPath(int processId)
+    {
+        using var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process.IsInvalid) return null;
+        var buffer = new char[32_768];
+        uint length = (uint)buffer.Length;
+        return QueryFullProcessImageNameW(process, 0, buffer, ref length) ? new string(buffer, 0, (int)length) : null;
+    }
+
     // ---- Final paths ----
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -386,13 +407,13 @@ internal static partial class Win32
     /// <summary>
     /// Where <paramref name="path"/> really is, \\?\-prefixed: 8.3 names expanded and every
     /// junction, mount point and subst drive above it resolved. The item itself is not followed.
-    /// Null when it can't be opened.
+    /// Null when it can't be opened. <paramref name="follow"/> also resolves the item when it is a link.
     /// </summary>
-    public static string? FinalPath(string path)
+    public static string? FinalPath(string path, bool follow = false)
     {
         using var handle = CreateFileW(ExtendedPath(Path.GetFullPath(path)), FILE_READ_ATTRIBUTES,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero, OPEN_EXISTING,
-            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            FILE_FLAG_BACKUP_SEMANTICS | (follow ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), IntPtr.Zero);
         if (handle.IsInvalid) return null;
         var buffer = new char[512];
         // Flags 0: FILE_NAME_NORMALIZED | VOLUME_NAME_DOS. Too small a buffer returns the size it needs.

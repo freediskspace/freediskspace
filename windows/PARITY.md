@@ -964,6 +964,30 @@ reachable here, and its behaviour has xUnit coverage.
   verdict as the lists (protected never stages, risky asks first); the scanned
   root itself is never staged.
 
+## 15. AI apps (2026-12-20)
+
+The Mac's Developer › AI apps (pull requests #100 and #101), with the same names, words, order
+and rules. Built and tested without a Windows PC at hand: the paths are from vendor docs and bug
+reports, so **WIN-121 must be done before a release calls this finished.**
+
+- [x] **WIN-118: What AI apps can't give back is never staged (#58).** `CleanupQueue.AiAppPlaces`:
+  memory, settings, sign-ins and live databases of Claude (three possible data folders), Codex,
+  Cursor, VS Code, Gemini, Antigravity, Copilot, Ollama and Hugging Face. A folder that really
+  holds one is refused too, under its junctioned name as well. `AiSafetyTests`.
+- [x] **WIN-119: The engine (#95).** `AiApps.cs`, `AiSessionReaders.cs`, `TranscriptEnds.cs`,
+  `ReadOnlyDatabase.cs` (the `winsqlite3.dll` that ships with Windows), `ai-apps.json`. Same
+  sessions, titles and projects as the Mac engine on one real home folder. `AiAppCatalogTests`.
+- [x] **WIN-120: The page and one-session cleanup (#96, #79).** `AiAppsBoard.cs`. A Claude session is
+  one entry in the basket and one line in History: all parts move or none, never while it is open,
+  never deleted permanently. Nothing of Codex or Cursor moves while they run, and a Codex chat that
+  a forked one needs stays (#81). `AiSessionCleanupTests`, `AiAppsPageTests`.
+- [ ] **WIN-121: Check on a real PC (#94).** Every path, the virtual machine's file names, the form of
+  `procStart` in `~\.claude\sessions\*.json`, what Codex writes as `cwd`, the programs' names while
+  running, and one real session there and back. Then add `verified` to `ai-apps.json`.
+- [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps tab.
+
+Different from the Mac: the apps' icons (no sparkles or cursor in the bundled set).
+
 ## Suggested order
 
 P0 correctness first — they fix numbers users already see, exactly like

@@ -176,6 +176,8 @@ internal sealed class CommandPalette : Grid
                 Icons.NavCleanUp, () => Model.ShowPage("Safe to Review"), Trailing: Shortcut("Safe to Review"), TrailingAccent: true),
             new("Open Developer", "node_modules, Gradle, NuGet, WSL and Docker disks", Icons.NavDeveloper,
                 () => Model.ShowPage("Developer Storage"), Trailing: Shortcut("Developer Storage")),
+            new("AI apps", "Claude, Codex and Cursor, by project and session", "BsChatLeft",
+                () => Model.ShowDeveloperTab(nameof(DeveloperBoardPage.Tab.AiApps))),
             new("Open Explore", "Every folder drawn to its size", Icons.NavExplore, () => Model.ShowPage("Visualize")),
             new("Biggest files", "Explore · List", Icons.File, () => Model.ShowPage("Biggest Files")),
             new("Find with a query", "ext:mp4 size>500MB age>1y in:downloads", Icons.Search, () => Model.ShowPage("Find")),

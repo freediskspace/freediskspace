@@ -38,6 +38,38 @@ public sealed class CleanupQueue
         public StorageSharing.Profile? Sharing { get; internal set; }
         /// <summary>True until the background measurement finishes.</summary>
         public bool IsMeasuring { get; internal set; }
+        /// <summary>Set when several paths are one thing to the user, such as a Claude session: they move and come back together.</summary>
+        public Group? Group { get; init; }
+    }
+
+    /// <summary>Several paths that are one entry in the basket (issue #79).</summary>
+    /// <param name="Title">The user's own words: on screen only, never saved or logged.</param>
+    /// <param name="Name">A neutral name, for History and the saved record.</param>
+    /// <param name="Note">What losing it means.</param>
+    public sealed record Group(string? Title, string Name, string Note)
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+    }
+
+    /// <summary>One entry of the basket as the user sees it: a single item, or every part of a group.</summary>
+    public sealed record Entry(Group? Group, IReadOnlyList<StagedItem> Items)
+    {
+        public Guid Id => Group?.Id ?? Items[0].Id;
+    }
+
+    /// <summary>Items as the user sees them, in order.</summary>
+    public static List<Entry> Entries(IEnumerable<StagedItem> items)
+    {
+        var entries = new List<Entry>();
+        var groups = new Dictionary<Guid, List<StagedItem>>();
+        foreach (var item in items)
+        {
+            if (item.Group is not { } group) { entries.Add(new Entry(null, [item])); continue; }
+            if (groups.TryGetValue(group.Id, out var parts)) { parts.Add(item); continue; }
+            groups[group.Id] = parts = [item];
+            entries.Add(new Entry(group, parts));
+        }
+        return entries;
     }
 
     /// <summary>What confirming would free, and why the rest would not.</summary>
@@ -354,6 +386,50 @@ public sealed class CleanupQueue
     };
 
     /// <summary>
+    /// What AI apps can't give back: memory notes, settings, sign-ins and live
+    /// databases (issue #58, added 2026-12-20, rule 3; Mac: aiAppPlaces). Another
+    /// cleaner once erased people's Claude memory folders. Sessions, caches and
+    /// downloads are not listed, so each of those can still be staged by itself.
+    /// </summary>
+    internal static readonly IReadOnlyList<NeverStage.Place> AiAppPlaces = BuildAiAppPlaces();
+
+    private static List<NeverStage.Place> BuildAiAppPlaces()
+    {
+        var places = new List<NeverStage.Place>();
+        void add(string app, string folder, string keeps, params string[] names) =>
+            places.AddRange(names.Select(n => new NeverStage.Place($"{folder}/{n}", $"{app}'s {keeps}")));
+        add("Claude", "~", "settings and sign-in", ".claude.json");
+        add("Claude", "~/.claude", "memory", "projects/*/memory", "agent-memory", "CLAUDE.md");
+        add("Claude", "~/.claude", "settings and sign-in", ".claude.json", ".credentials.json", "settings*.json");
+        add("Claude", "~/.claude", "running sessions and jobs", "sessions", "jobs", "daemon");
+        // The desktop app's data folder: newer installs, older ones, the Store package.
+        foreach (string data in new[] { "%LOCALAPPDATA%/Claude-Data", "%APPDATA%/Claude", "%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude" })
+        {
+            add("Claude", data, "settings and sign-in", "config.json", "claude_desktop_config.json", "Cookies", "Network/Cookies", "Local State", ".audit-key",
+                "cli-session-handles.key", "buddy-tokens.json");
+            add("Claude", data, "workspaces", "spaces-present");
+            add("Claude", data, "files inside its virtual machine", "vm_bundles/*/sessiondata.*");
+        }
+        add("Codex", "~/.codex", "memory", "memories", "AGENTS.md");
+        add("Codex", "~/.codex", "settings and sign-in", "auth.json", "config.toml");
+        add("Codex", "~/.codex", "databases", "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "sqlite");
+        foreach (var (app, folder) in new[] { ("Cursor", "%APPDATA%/Cursor"), ("VS Code", "%APPDATA%/Code") })
+        {
+            add(app, folder, "chats and settings database", "User/globalStorage/state.vscdb", "User/globalStorage/state.vscdb-wal", "User/globalStorage/state.vscdb-shm");
+            add(app, folder, "settings", "User/settings.json");
+            add(app, folder, "unsaved files", "Backups");
+        }
+        add("Gemini", "~/.gemini", "memory", "GEMINI.md", "tmp/*/memory");
+        add("Gemini", "~/.gemini", "settings and sign-in", "oauth_creds.json", "google_accounts.json", "mcp-oauth-tokens.json", "settings.json",
+            "trustedFolders.json", "projects.json");
+        add("Antigravity", "~/.gemini", "sign-in", "*oauth-token", "*/*oauth-token", "*/plugin_data/*/token.json");
+        add("Copilot", "~/.copilot", "settings and sign-in", "config.json", "settings.json", "mcp-*", "permissions-config.json", "providers.json");
+        add("Ollama", "~/.ollama", "sign-in key", "id_ed25519");
+        add("Hugging Face", "~/.cache/huggingface", "sign-in", "token");
+        return places;
+    }
+
+    /// <summary>
     /// The real known folders themselves, wherever they were moved (D:\Documents):
     /// never staged as a whole, while what is inside them still can be.
     /// </summary>
@@ -402,7 +478,8 @@ public sealed class CleanupQueue
         // Exact folders only: the drive root and the known folders themselves
         // are never staged — what is inside them still can be.
         if (IsDriveRoot(normalized) || knownFolders.Contains(normalized)
-            || DriveRootSystemNames.Contains(FirstNameUnderRoot(normalized)))
+            || DriveRootSystemNames.Contains(FirstNameUnderRoot(normalized))
+            || NeverStage.Keeps(normalized, AiAppPlaces, AiHome.Protected) is not null)
             return true;
         // Whatever the classifier calls Windows-managed or secret, as a folder
         // or as a file: .ssh, .gnupg, .aws, .azure, boot, $WinREAgent, and the
@@ -473,6 +550,42 @@ public sealed class CleanupQueue
     }
 
     /// <summary>
+    /// Why this item would be refused, as a sentence for the user, or null when it
+    /// can be added: the never-stage list, then whether an AI app is using it or
+    /// another chat needs it (issues #58, #65 and #81).
+    /// </summary>
+    public static string? Refusal(string path) => Refusal(path, AiHome.Current);
+
+    internal static string? Refusal(string path, AiHome home)
+    {
+        string normalized = NormalizePath(path);
+        if (IsExcludedPath(normalized) || LandsInExcludedPlace(normalized))
+        {
+            string? keeps = NeverStage.Keeps(normalized, AiAppPlaces, AiHome.Protected)
+                ?? NeverStage.Keeps(RealPath.Join(RealPath.OfItem(normalized)), AiAppPlaces, AiHome.Protected);
+            return keeps is null ? Protected : $"Holds {keeps}. freedisk.space won't move it.";
+        }
+        return InUse(normalized, home);
+    }
+
+    private const string Protected = "Windows or an app needs this. freedisk.space won't move it.";
+
+    /// <summary>An AI app has it open, or another Codex chat needs it.</summary>
+    internal static string? InUse(string path, AiHome home)
+    {
+        var real = RealPath.OfItem(path);   // asked of the disk once for all three
+        return ClaudeSessions.Refusal(path, home, real) ?? RunningAiApps.Refusal(path, home, real: real) ?? CodexSessions.Refusal(path, home, real);
+    }
+
+    /// <summary>Whose profile the AI-app checks look in. Tests use a made-up one.</summary>
+    private readonly AiHome? _home;
+    private AiHome Home => _home ?? AiHome.Current;
+
+    public CleanupQueue() { }
+
+    internal CleanupQueue(AiHome home) => _home = home;
+
+    /// <summary>
     /// Full path without a trailing separator — except on a root, which keeps
     /// it. A bare "C:" is a trimmed drive root to every caller here; left
     /// alone, GetFullPath would read it as the working folder on C:.
@@ -517,28 +630,72 @@ public sealed class CleanupQueue
         string? sharesStorageGroup = null,
         int groupCopyCount = 1)
     {
-        // Only a path that already names exactly one item. \\?\ and \\.\ skip
-        // Windows' name rules, and a path normalizing changes would act on a
-        // different item than the one shown: "cache." and "cache " both mean
-        // "cache", so a decoy planted beside a real folder would move the real one.
-        string input = path.Replace('/', '\\');
-        if (input.StartsWith(@"\\?\") || input.StartsWith(@"\\.\")) return false;
-        string normalized = NormalizePath(path);
-        if (!normalized.Equals(Path.TrimEndingDirectorySeparator(input), StringComparison.Ordinal)) return false;
-        if (IsExcludedPath(normalized) || LandsInExcludedPlace(normalized)) return false;
-        StagedItem item;
+        if (Addable(path) is not { } normalized || InUse(normalized, Home) is not null) return false;
         lock (_gate)
         {
             if (!_paths.Add(normalized)) return false;   // already staged
-            item = new StagedItem
+            Add(new StagedItem
             {
                 Path = normalized, Size = size, Reason = reason,
                 SharesStorageGroup = sharesStorageGroup,
                 GroupCopyCount = Math.Max(groupCopyCount, 1),
                 IsMeasuring = true,
-            };
-            _items.Add(item);
+            });
         }
+        return true;
+    }
+
+    /// <summary>The path as it would be moved; null when it can never be staged.</summary>
+    private static string? Addable(string path)
+    {
+        // Only a path that already names exactly one item. \\?\ and \\.\ skip
+        // Windows' name rules, and a path normalizing changes would act on a
+        // different item than the one shown: "cache." and "cache " both mean
+        // "cache", so a decoy planted beside a real folder would move the real one.
+        string input = path.Replace('/', '\\');
+        if (input.StartsWith(@"\\?\") || input.StartsWith(@"\\.\")) return null;
+        string normalized = NormalizePath(path);
+        if (!normalized.Equals(Path.TrimEndingDirectorySeparator(input), StringComparison.Ordinal)) return null;
+        return IsExcludedPath(normalized) || LandsInExcludedPlace(normalized) ? null : normalized;
+    }
+
+    /// <summary>
+    /// Adds every path of <paramref name="group"/> or none (issue #79). Null when added; otherwise why
+    /// not, as a sentence for the user. A path that no longer exists is left out, and one that was
+    /// already in the basket by itself, or sits inside one of these, joins the group.
+    /// </summary>
+    public string? StageGroup(Group group, IReadOnlyList<(string Path, long Size)> paths, string reason)
+    {
+        lock (_gate) if (_items.Any(i => i.Group?.Name == group.Name)) return "Already in the basket";
+        var parts = new List<StagedItem>();
+        foreach (var (path, size) in paths)
+        {
+            if (!Path.Exists(path)) continue;
+            if (Addable(path) is not { } normalized) return Refusal(path, Home) ?? Protected;
+            if (InUse(normalized, Home) is { } refused) return refused;
+            parts.Add(new StagedItem { Path = normalized, Size = size, Reason = reason, IsMeasuring = true, Group = group });
+        }
+        if (parts.Count == 0) return Gone;
+        lock (_gate)
+        {
+            var joining = parts.Select(p => p.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            RemoveItems(i => i.Group is null && (joining.Contains(i.Path) || joining.Any(p => i.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase))));
+            foreach (var part in parts)
+            {
+                _paths.Add(part.Path);
+                Add(part);
+            }
+        }
+        return null;
+    }
+
+    private const string Gone = "It’s no longer there — it was moved or deleted since the scan.";
+
+    /// <summary>Puts the item in the list and starts measuring it; call under <see cref="_gate"/>, its path already in <see cref="_paths"/>.</summary>
+    private void Add(StagedItem item)
+    {
+        _items.Add(item);
+        string normalized = item.Path;
         // Measure off the gate and off the UI thread: a huge folder takes
         // seconds, so staging returns at once and the figure fills in.
         var id = item.Id;
@@ -564,7 +721,6 @@ public sealed class CleanupQueue
             }
             Measured?.Invoke(this, EventArgs.Empty);
         });
-        return true;
     }
 
     private void ResumeWaitersIfSettled()
@@ -594,11 +750,13 @@ public sealed class CleanupQueue
         }
     }
 
+    /// <summary>Takes an item out. Taking out one part takes out its whole group.</summary>
     public void Unstage(Guid id)
     {
         lock (_gate)
         {
-            RemoveItems(i => i.Id == id);
+            var group = _items.Find(i => i.Id == id)?.Group;
+            RemoveItems(i => i.Id == id || (group is not null && i.Group?.Id == group.Id));
             ResumeWaitersIfSettled();
         }
     }
@@ -754,8 +912,23 @@ public sealed class CleanupQueue
     /// <summary>Where a commit is: verifying sizes, then moving items.</summary>
     public sealed record CommitProgress(string Phase, int Done, int Total);
 
-    public CommitReport Commit(IProgress<CommitProgress>? progress = null)
+    /// <param name="only">The items the user confirmed; null means everything in the basket.</param>
+    public CommitReport Commit(IProgress<CommitProgress>? progress = null, IReadOnlySet<Guid>? only = null) => Commit(progress, only, null);
+
+    /// <summary>What a commit does to the disk: a seam so a group's all-or-nothing can be tested without the real bin.</summary>
+    internal sealed record Mover(
+        /// <summary>Moves one path to the Recycle Bin; the reason when it couldn't.</summary>
+        Func<string, Exception?> Recycle,
+        /// <summary>Where these paths landed in the bin.</summary>
+        Func<IReadOnlyList<string>, DateTime, Dictionary<string, RecycleBinStore.Entry>> Find,
+        /// <summary>Puts them back where they were.</summary>
+        Func<CleanupRecord, PutBackReport> PutBack);
+
+    private static readonly Mover RealMover = new(Shell32.RecycleItem, (paths, since) => RecycleBinStore.ResolveAll(paths, since), PutBack.Run);
+
+    internal CommitReport Commit(IProgress<CommitProgress>? progress, IReadOnlySet<Guid>? only, Mover? groupMover)
     {
+        var mover = groupMover ?? RealMover;
         // The receipt must be computed from real measurements, and a moved
         // item can no longer be measured — so finish measuring first,
         // reporting how far along that is.
@@ -770,7 +943,7 @@ public sealed class CleanupQueue
             progress?.Report(new CommitProgress("Verifying sizes", now.Measured, now.Total));
         }
         StagedItem[] snapshot;
-        lock (_gate) snapshot = _items.ToArray();
+        lock (_gate) snapshot = _items.Where(i => only?.Contains(i.Id) ?? true).ToArray();
 
         // Folders first, in rounds: each round recycles every item with no
         // still-pending staged ancestor together — parallel shell
@@ -778,7 +951,8 @@ public sealed class CleanupQueue
         // Items under a folder that moved went with it; items under a
         // folder that failed become top-level in the next round.
         string Key(string p) => p.TrimEnd('\\', '/');
-        var pending = snapshot.ToDictionary(i => Key(i.Path), StringComparer.OrdinalIgnoreCase);
+        // A group's parts move together, after everything else: MoveGroup below.
+        var pending = snapshot.Where(i => i.Group is null).ToDictionary(i => Key(i.Path), StringComparer.OrdinalIgnoreCase);
         int movedCount = 0;
         progress?.Report(new CommitProgress("Moving to the Recycle Bin", 0, snapshot.Length));
         var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -806,10 +980,14 @@ public sealed class CleanupQueue
             // Checked again right before the move: a folder above an item may
             // have been swapped for a junction into a protected place since it
             // was staged.
+            // Or protected files appeared in it, or a session was opened since (issue #65).
             var nowProtected = top.Where(LandsInExcludedPlace).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var nowRefused = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in top.Where(k => !nowProtected.Contains(k)))
+                if (RefusalNow(key) is { } reason) nowRefused[key] = reason;
             // Only paths that exist go in the batch — "gone afterwards" is
             // how batch success is read, so a vanished path must not count.
-            var batch = top.Where(k => !nowProtected.Contains(k) && (File.Exists(k) || Directory.Exists(k))).ToList();
+            var batch = top.Where(k => !nowProtected.Contains(k) && !nowRefused.ContainsKey(k) && (File.Exists(k) || Directory.Exists(k))).ToList();
             var refused = Shell32.RecycleItemsParallel(batch, n =>
                 progress?.Report(new CommitProgress("Moving to the Recycle Bin",
                     Interlocked.Add(ref movedCount, n), snapshot.Length)));
@@ -822,6 +1000,8 @@ public sealed class CleanupQueue
                 bool gone = inBatch.Contains(key) && !File.Exists(key) && !Directory.Exists(key);
                 if (nowProtected.Contains(key))
                     error = new IOException($"It now leads into a protected location — nothing was moved: {item.Path}");
+                else if (nowRefused.TryGetValue(key, out var reason))
+                    error = new CleanupRefusedException(reason);
                 else if (!inBatch.Contains(key))
                     error = new FileNotFoundException($"It's no longer there — nothing was moved: {item.Path}", item.Path);
                 else if (refused.Contains(key))
@@ -841,6 +1021,63 @@ public sealed class CleanupQueue
                 RecordOf(Report(outcomes), bin, date).Save();
             }
             catch { /* a failed receipt write never fails the commit */ }
+        }
+
+        // All parts of a group or none: when one can't move, the ones that did go back.
+        foreach (var group in snapshot.Where(i => i.Group is not null).GroupBy(i => i.Group!.Id))
+        {
+            var parts = group.ToList();
+            var waiting = parts.Where(p => !UnderAny(p.Path, moved) && Path.Exists(p.Path)).ToList();
+            var startedUtc = DateTime.UtcNow.AddSeconds(-5);
+            var done = new List<StagedItem>();
+            (StagedItem Item, Exception Error)? failure = null;
+            if (waiting.Count == 0 && !parts.Any(p => UnderAny(p.Path, moved))) failure = (parts[0], new CleanupRefusedException(Gone));
+            // Every part is checked before the first one moves.
+            foreach (var part in waiting)
+                if (failure is null && RefusalNow(part.Path) is { } reason) failure = (part, new CleanupRefusedException(reason));
+            foreach (var part in failure is null ? waiting : [])
+            {
+                // Too big for the bin counts as a failure like any other: a session
+                // can't be recreated, so it is never deleted permanently instead.
+                if (mover.Recycle(part.Path) is { } error) { failure = (part, error); break; }
+                done.Add(part);
+                // Saved after every part, so a forced quit can't lose the way back.
+                try
+                {
+                    foreach (var (path, entry) in mover.Find([part.Path], startedUtc)) bin[path] = entry;
+                    RecordOf(Report([.. outcomes, .. done.Select(d => (d, (Exception?)null, false))]), bin, date).Save();
+                }
+                catch { /* a failed receipt write never fails the commit */ }
+            }
+            progress?.Report(new CommitProgress("Moving to the Recycle Bin", Interlocked.Add(ref movedCount, parts.Count), snapshot.Length));
+            if (failure is not { } failed)
+            {
+                foreach (var part in parts)
+                {
+                    bool itself = done.Contains(part);
+                    if (itself) moved.Add(Key(part.Path));
+                    // Gone already, or it went with its folder: nothing left to do.
+                    outcomes.Add((part, null, !itself));
+                }
+                continue;
+            }
+            var stuck = new HashSet<StagedItem>();
+            if (done.Count > 0)
+            {
+                var back = new CleanupRecord(date, done.AsEnumerable().Reverse().Where(d => bin.ContainsKey(RecycleBinStore.Normalize(d.Path)))
+                    .Select(d => new CleanupRecord.Item(d.Path, bin[RecycleBinStore.Normalize(d.Path)].DataPath, d.Size)).ToList());
+                var returned = mover.PutBack(back).Restored.Select(i => i.OriginalPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                stuck = done.Where(d => !returned.Contains(d.Path)).ToHashSet();
+                foreach (var part in done.Except(stuck)) bin.Remove(RecycleBinStore.Normalize(part.Path));
+            }
+            string why = failed.Error is CleanupRefusedException ? failed.Error.Message
+                : $"“{Path.GetFileName(failed.Item.Path)}” couldn’t be moved, so {(stuck.Count == 0 ? "nothing was" : "only part of it was")}. {failed.Error.Message}";
+            foreach (var part in parts)
+            {
+                if (stuck.Contains(part)) moved.Add(Key(part.Path));
+                outcomes.Add((part, stuck.Contains(part) ? null : new CleanupRefusedException(why), false));
+            }
+            if (done.Count > 0) try { RecordOf(Report(outcomes), bin, date).Save(); } catch { /* as above */ }
         }
 
         var report = Report(outcomes);
@@ -863,6 +1100,13 @@ public sealed class CleanupQueue
             catch { /* a failed receipt write never fails the commit */ }
         }
         return report;
+    }
+
+    /// <summary>What is against moving this right now; only AI apps' places can change after staging.</summary>
+    private string? RefusalNow(string path)
+    {
+        string? keeps = NeverStage.Keeps(path, AiAppPlaces, AiHome.Protected);
+        return keeps is null ? InUse(path, Home) : $"Holds {keeps}. freedisk.space won't move it.";
     }
 
     /// <summary>
@@ -890,6 +1134,8 @@ public sealed class CleanupQueue
     public static bool IsRegenerable(string path)
     {
         if (IsExcludedPath(path) || LandsInExcludedPlace(path)) return false;
+        // Nothing can recreate a conversation.
+        if (ClaudeSessions.Holds(path, AiHome.Current) || CodexSessions.Holds(path, AiHome.Current)) return false;
         var verdict = StorageClassifier.Classify(path, Directory.Exists(path));
         var c = verdict.Class;
         return verdict.Advice == CleanupAdvice.Fine
@@ -948,7 +1194,11 @@ public sealed class CleanupQueue
         {
             progress?.Report(new CommitProgress("Deleting permanently", done, chosen.Length));
             Exception? error = null;
-            if (!IsRegenerable(item.Path))
+            if (item.Group is not null || InUse(item.Path, Home) is not null)
+            {
+                error = new IOException($"A session, or in use by an AI app — never deleted permanently: {item.Path}");
+            }
+            else if (!IsRegenerable(item.Path))
             {
                 error = new IOException($"Not regenerable — only node_modules, build output and caches, never through a link, can be deleted permanently: {item.Path}");
             }
@@ -1084,7 +1334,10 @@ public sealed class CleanupQueue
         var items = new List<CleanupRecord.Item>();
         foreach (var entry in report.Entries.Where(e => e.Error is null && !e.MovedWithFolder))
             if (bin.TryGetValue(RecycleBinStore.Normalize(entry.Item.Path), out var copy))
-                items.Add(new CleanupRecord.Item(entry.Item.Path, copy.DataPath, entry.FreedBytes));
+                items.Add(new CleanupRecord.Item(entry.Item.Path, copy.DataPath, entry.FreedBytes, entry.Item.Group?.Name));
         return new CleanupRecord(date, items);
     }
 }
+
+/// <summary>An item the cleanup list refuses at the moment of moving; the message is for the user.</summary>
+public sealed class CleanupRefusedException(string reason) : IOException(reason);
