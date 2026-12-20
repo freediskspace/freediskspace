@@ -25,17 +25,21 @@ public class EveryPageSpeedTests
         string root = Environment.GetEnvironmentVariable("FREEDISK_SPEED_ROOT") is { Length: > 0 } r ? r : @"C:\";
         File.WriteAllText(output, "");
         ExceptionDispatchInfo? failure = null;
+        var done = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
             try { Run(root, line => File.AppendAllText(output, line + "\n"), Path.GetDirectoryName(Path.GetFullPath(output))!); }
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
-            // The windows of this thread are gone before it ends: one that closed later ran code on a dead
-            // thread and took the whole test process down (seen once on CI).
-            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            done.Set();
+            // As in the app, the window thread lives as long as the process. WPF reads embedded fonts
+            // through managed code, and Windows calls it once more as a thread that drew with them ends:
+            // that took the whole test process down on CI, every time.
+            Thread.Sleep(Timeout.Infinite);
         });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(20)), "never finished");
+        Assert.True(done.Wait(TimeSpan.FromMinutes(20)), "never finished");
         failure?.Throw();
     }
 
