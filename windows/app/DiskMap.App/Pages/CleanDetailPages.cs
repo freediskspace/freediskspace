@@ -22,6 +22,9 @@ public abstract class CleanDetailPage : UserControl
     private TextBox? _search;
     private string? _selectedId;
     private List<CleanDetailRow> _shown = [];
+    private LazyRows? _rows;
+    private FrameworkElement? _toolbar;
+    private object? _chromeFor;
     private System.Windows.Threading.DispatcherTimer? _debounce;
 
     protected string Query { get; private set; } = "";
@@ -32,7 +35,7 @@ public abstract class CleanDetailPage : UserControl
         Background = Ui.Brush("RdPage");
         Content = _root;
         Focusable = true;
-        ModelEvents.WhileLoaded(this, Rebuild);
+        ModelEvents.WhileLoaded(this, OnModelChanged);
         Loaded += (_, _) => Model.StagedChanged += OnStaged;
         Unloaded += (_, _) => Model.StagedChanged -= OnStaged;
         SizeChanged += (_, _) => { if (Rd.ClassFor(WindowWidth) != WidthClass) Rebuild(); };
@@ -75,6 +78,28 @@ public abstract class CleanDetailPage : UserControl
 
     private void OnStaged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(Rebuild);
 
+    /// <summary>What the page around the rows is built from; a change to anything else (a selection) only repaints rows.</summary>
+    private static object ChromeKey() => (Model.Tree, Model.Totals, Model.RootPath, Model.Reviewables, Model.OldDownloads, Model.LargeMedia);
+
+    private void OnModelChanged()
+    {
+        if (_rows is not null && Equals(_chromeFor, ChromeKey())) RefreshSelection();
+        else Rebuild();
+    }
+
+    /// <summary>Repaints the rows whose selection changed and the selection toolbar; <paramref name="reveal"/> takes the keyboard.</summary>
+    private void RefreshSelection(CleanDetailRow? reveal = null)
+    {
+        _rows?.Refresh(reveal);
+        if (_toolbar is not null) _root.Children.Remove(_toolbar);
+        _toolbar = ListKit.SelectionToolbar(Title);
+        if (_toolbar is null) return;
+        Grid.SetRow(_toolbar, 2);
+        _root.Children.Add(_toolbar);
+    }
+
+    private bool IsSelected(CleanDetailRow row) => row.Id == _selectedId || row.NodeId is { } n && Model.MultiSelection.Contains(n);
+
     private double WindowWidth =>
         Harness.ContentSize is { } pinned ? pinned.Width
         : Window.GetWindow(this)?.Content is FrameworkElement root && root.ActualWidth > 0 ? root.ActualWidth
@@ -86,10 +111,13 @@ public abstract class CleanDetailPage : UserControl
     {
         WidthClass = Rd.ClassFor(WindowWidth);
         if (Model.Tree is null) { Model.ShowPage("Overview"); return; }   // the first launch lives on Overview
-        bool searchFocused = _search?.IsKeyboardFocusWithin == true;
+        bool searchFocused = _search?.IsKeyboardFocusWithin == true, listFocused = _rows?.IsKeyboardFocusWithin == true;
         int caret = _search?.CaretIndex ?? 0;
 
         double pad = WidthClass.PagePadding();
+        _rows = null;
+        _toolbar = null;
+        _chromeFor = ChromeKey();
         _root.Children.Clear();
         _root.RowDefinitions.Clear();
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -130,17 +158,14 @@ public abstract class CleanDetailPage : UserControl
         Grid.SetRow(body, 1);
         _root.Children.Add(body);
 
-        if (ListKit.SelectionToolbar(Title) is { } bar)
-        {
-            Grid.SetRow(bar, 2);
-            _root.Children.Add(bar);
-        }
+        RefreshSelection();
 
         if (searchFocused && _search is not null)
         {
             _search.Focus();
             _search.CaretIndex = Math.Min(caret, _search.Text.Length);
         }
+        else if (listFocused) Focus();   // the rebuilt list dropped its rows; the page keeps the keys
     }
 
     /// <summary>"‹ Clean up", the title, "5 · 22.9 GB" and the grey blurb on one baseline.</summary>
@@ -224,24 +249,22 @@ public abstract class CleanDetailPage : UserControl
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.Children.Add(ListKit.ColumnHeader(columns, KindTitle, "Size", false, ChangedTitle, NoteTitle));
 
-        var list = new StackPanel();
-        foreach (var r in _shown)
+        // Each row is built only once it scrolls into view; a selection repaints the rows on screen.
+        // All 300 at once, again for every click and arrow key, froze the window for up to 3 seconds.
+        _rows = new LazyRows(_shown, item => IsSelected((CleanDetailRow)item), (item, selected) =>
         {
-            var row = r;
-            bool canAdd = row.Requests.Count > 0;
+            var row = (CleanDetailRow)item;
             var element = ListKit.FileRow(row.Name, row.Place, row.Badge, row.Kind, (double)row.Bytes / largest, row.Bytes,
                 row.Changed, new ListKit.Note(ListKit.NoteKind.Plain, row.Note), row.Accent,
-                inBasket.Contains(row.Id),
-                row.Id == _selectedId || row.NodeId is { } n && Model.MultiSelection.Contains(n), columns,
+                inBasket.Contains(row.Id), selected, columns,
                 select: () => SelectRow(row),
-                add: canAdd ? () => Add([row]) : null);
+                add: row.Requests.Count > 0 ? () => Add([row]) : null);
             element.ToolTip = row.Path;
             element.ContextMenu = RowMenu(row, inBasket.Contains(row.Id));
-            list.Children.Add(element);
-        }
-        var scroll = _scroll.Wrap(list, $"{Query}|{FilterKey}");
-        Grid.SetRow(scroll, 1);
-        grid.Children.Add(scroll);
+            return element;
+        }, Title, _scroll, $"{Query}|{FilterKey}");
+        Grid.SetRow(_rows, 1);
+        grid.Children.Add(_rows);
 
         var footer = Footer(matches, inBasket);
         Grid.SetRow(footer, 2);
@@ -295,20 +318,6 @@ public abstract class CleanDetailPage : UserControl
 
     // ---- Actions ----
 
-    /// <summary>
-    /// Runs <paramref name="change"/>; true when it raised the model's StateChanged, which already
-    /// queues the page's rebuild (ModelEvents.WhileLoaded) — rebuilding here too would draw it twice.
-    /// </summary>
-    public static bool ModelRedraws(Action change)
-    {
-        bool fired = false;
-        EventHandler mark = (_, _) => fired = true;
-        Model.StateChanged += mark;
-        try { change(); }
-        finally { Model.StateChanged -= mark; }
-        return fired;
-    }
-
     /// <summary>One row goes through the single-item checks; several through the confirm sheet.</summary>
     private void Add(IReadOnlyList<CleanDetailRow> picked)
     {
@@ -320,15 +329,13 @@ public abstract class CleanDetailPage : UserControl
 
     private void SelectRow(CleanDetailRow row)
     {
-        Focus();   // a click gives the list the keyboard (the search box kept it, so ↑↓ and Delete did nothing)
         _selectedId = row.Id;
-        if (!ModelRedraws(() =>
-            {
-                if (row.NodeId is not { } id) return;
-                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Model.ToggleMulti(id);
-                else { Model.ClearMulti(); Model.Select(id); }
-            }))
-            Rebuild();
+        if (row.NodeId is { } id)
+        {
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Model.ToggleMulti(id);
+            else { Model.ClearMulti(); Model.Select(id); }
+        }
+        RefreshSelection(row);   // the row takes the keyboard (the search box kept it, so ↑↓ and Delete did nothing)
     }
 
     /// <summary>Typing refilters after a short pause, not on every key.</summary>
@@ -350,7 +357,7 @@ public abstract class CleanDetailPage : UserControl
     /// <summary>Up/Down or J/K, Delete adds, Enter shows in File Explorer, Ctrl+A selects all, Esc clears (Mac: listKeyboard).</summary>
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.OriginalSource is TextBox or System.Windows.Controls.Primitives.ButtonBase || _shown.Count == 0) return;
+        if (!ListKit.TakesListKeys(e.OriginalSource) || _shown.Count == 0) return;
         int index = _selectedId is { } s ? _shown.FindIndex(r => r.Id == s) : -1;
         bool plain = Keyboard.Modifiers == ModifierKeys.None;
         switch (e.Key)
@@ -367,7 +374,7 @@ public abstract class CleanDetailPage : UserControl
             case Key.Enter when index >= 0:
                 Explorer.Reveal(_shown[index].Path);
                 break;
-            // Both only change the model, whose StateChanged rebuilds the page.
+            // Both only change the model, whose StateChanged repaints the rows.
             case Key.A when Keyboard.Modifiers == ModifierKeys.Control:
                 Model.ClearMulti();
                 foreach (var r in _shown) if (r.NodeId is { } id) Model.ToggleMulti(id);
@@ -384,8 +391,8 @@ public abstract class CleanDetailPage : UserControl
     private void Move(CleanDetailRow row)
     {
         _selectedId = row.Id;
-        ListKit.RevealSelection = true;   // the list keeps its scroll place, so bring the row into view
-        if (!ModelRedraws(() => { if (row.NodeId is { } id) Model.Select(id); })) Rebuild();
+        if (row.NodeId is { } id) Model.Select(id);
+        RefreshSelection(row);
     }
 }
 

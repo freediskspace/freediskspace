@@ -579,6 +579,7 @@ public sealed class ScanModel : ViewModelBase
             Cleanup.SetScanContext(scanned.Tree, path, scanned.ScanMarker,
                 scanned.DeniedDirectoryIds);
             if (basis != _sizeBasis) await RerollAsync();
+            _ = GiveBackMemoryAsync();
         }
         catch (OperationCanceledException)
         {
@@ -596,6 +597,21 @@ public sealed class ScanModel : ViewModelBase
             ScanPhase = "walking";
             _scanCts = null;
         }
+    }
+
+    /// <summary>
+    /// A scan of millions of files uses far more memory than the tree it leaves behind, and .NET
+    /// keeps what it once had: 2.7 GB after a rescan, with 0.8 GB in use (measured on a PC,
+    /// 2026-12-20). Once the pages have drawn and the scan is saved, the rest goes back to Windows.
+    /// </summary>
+    private async Task GiveBackMemoryAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Run(() =>
+        {
+            ScanCache.WaitForPendingSaves();
+            if (!IsScanning) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        });
     }
 
     /// <summary>Rescan the current root — the top bar's button.</summary>

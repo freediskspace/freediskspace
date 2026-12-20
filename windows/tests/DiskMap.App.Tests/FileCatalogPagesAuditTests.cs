@@ -38,20 +38,6 @@ public class FileCatalogPagesAuditTests
         Assert.Equal([1, 3], add.Select(c => c.Id));
     }
 
-    /// <summary>
-    /// A click used to rebuild twice: the page's own Rebuild and the one StateChanged queues. The
-    /// page now rebuilds itself only when the model raised nothing.
-    /// </summary>
-    [Fact]
-    public void APageRebuildsItselfOnlyWhenTheModelDidNot()
-    {
-        var model = ScanModel.Shared;
-        Assert.True(CleanDetailPage.ModelRedraws(() => model.ToggleMulti(987_654)));
-        Assert.True(CleanDetailPage.ModelRedraws(model.ClearMulti));
-        Assert.False(CleanDetailPage.ModelRedraws(model.ClearMulti));   // nothing left to clear
-        Assert.False(CleanDetailPage.ModelRedraws(() => { }));
-    }
-
     [Fact]
     public void RemixAudioIsNeverInLikelyDoneWith()
     {

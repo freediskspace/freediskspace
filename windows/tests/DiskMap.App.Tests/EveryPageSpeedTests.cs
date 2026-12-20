@@ -71,12 +71,14 @@ public class EveryPageSpeedTests
             ("Forgotten files", () => new ForgottenExplorePage()), ("Developer", () => new DeveloperBoardPage()), ("AI apps", () => Tab("AiApps")),
             ("Duplicates (not started)", () => new DuplicatesBoardPage()), ("Applications", () => new AppsBoardPage()), ("What changed", () => new WhatChangedPage()),
             ("History", () => new HistoryPage()), ("Caches", () => new CleanCachesPage()), ("Old downloads", () => new CleanDownloadsPage()), ("Large media", () => new CleanMediaPage()),
-            ("Overview again", () => new OverviewPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => Tab("AiApps")),
+            ("Overview again", () => new OverviewPage()), ("Clean up again", () => new CleanUpPage()), ("Explore map again", () => new ExplorePage()),
+            ("Large media again", () => new CleanMediaPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => Tab("AiApps")),
         ];
         foreach (var (name, make) in pages) Measure(name, make, beat, log);
         scan("rescan", model.RescanAsync);
+        beat.Reset();
         Pump(TimeSpan.FromSeconds(20));
-        GC.Collect();
+        log($"longest freeze in the 20 s after it {beat.Worst:N0} ms");
         log($"memory 20 s after the rescan {Memory():N0} MB, live objects {GC.GetTotalMemory(false) / 1_000_000:N0} MB");
         app.Shutdown();
     }
@@ -113,7 +115,13 @@ public class EveryPageSpeedTests
                 int now = hash.ToHashCode();
                 if (now != seen) { seen = now; changed = watch.ElapsedMilliseconds; }
             }
-            log($"{name}: first picture {first:N0} ms, complete {changed:N0} ms, longest freeze {beat.Worst:N0} ms");
+            long opening = beat.Worst;
+            // A click or an arrow key on a list only changes the selection.
+            beat.Reset();
+            ScanModel.Shared.Select(1);
+            Pump(TimeSpan.FromMilliseconds(700));
+            log($"{name}: first picture {first:N0} ms, complete {changed:N0} ms, longest freeze {opening:N0} ms, freeze on a selection {beat.Worst:N0} ms");
+            ScanModel.Shared.Select(2);
         }
         catch (Exception ex) { log($"{name}: FAILED {ex.GetType().Name} {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); }
     }
