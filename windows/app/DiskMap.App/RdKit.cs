@@ -608,6 +608,9 @@ public static class Rd
     public static StackPanel TightText(string text, double size, double kerning, string color = "RdInk",
         FontWeight? weight = null, Brush? brush = null)
     {
+        // The callers' numbers are the Mac's, for SF. Inter Display is drawn about 2% tighter already, and
+        // past 3% small words run together ("Nothing yet" did).
+        kerning = kerning >= 0 ? kerning : Math.Min(0, Math.Max(kerning + size * 0.02, size * -0.03));
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         for (int i = 0; i < text.Length; i++)
         {
