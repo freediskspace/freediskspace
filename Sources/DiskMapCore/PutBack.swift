@@ -7,12 +7,37 @@ public struct CleanupRecord: Codable, Sendable, Equatable {
         public var originalPath: String
         public var trashedPath: String
         public var bytes: Int64
+        /// Items with the same group are one thing to the user, such as a
+        /// Claude session. A neutral name: titles are never saved.
+        public var group: String?
 
-        public init(originalPath: String, trashedPath: String, bytes: Int64) {
+        public init(originalPath: String, trashedPath: String, bytes: Int64, group: String? = nil) {
             self.originalPath = originalPath
             self.trashedPath = trashedPath
             self.bytes = bytes
+            self.group = group
         }
+    }
+
+    /// One line in History: a single item, or everything in a group.
+    public struct Row: Sendable, Equatable, Identifiable {
+        public var items: [Item]
+        public var name: String { items[0].group ?? (items[0].originalPath as NSString).lastPathComponent }
+        public var folder: String { (items[0].originalPath as NSString).deletingLastPathComponent }
+        public var bytes: Int64 { items.reduce(0) { $0 + $1.bytes } }
+        public var id: String { items[0].trashedPath }
+    }
+
+    /// Items as the user sees them, in order.
+    public var rows: [Row] {
+        var rows: [Row] = []
+        var place: [String: Int] = [:]
+        for item in items {
+            if let group = item.group, let at = place[group] { rows[at].items.append(item); continue }
+            if let group = item.group { place[group] = rows.count }
+            rows.append(Row(items: [item]))
+        }
+        return rows
     }
 
     public var date: Date
@@ -29,7 +54,7 @@ public struct CleanupRecord: Codable, Sendable, Equatable {
         self.date = date
         self.items = report.entries.compactMap { entry in
             guard entry.error == nil, !entry.movedWithFolder, let trashed = entry.trashedURL else { return nil }
-            return Item(originalPath: entry.item.url.path, trashedPath: trashed.path, bytes: entry.freedBytes)
+            return Item(originalPath: entry.item.url.path, trashedPath: trashed.path, bytes: entry.freedBytes, group: entry.item.group?.name)
         }
     }
 
@@ -181,6 +206,14 @@ public struct CleanupHistory: Codable, Sendable, Equatable {
         let next = (entries.map(\.number).max() ?? 0) + 1
         entries.insert(Entry(number: next, record: record), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
+    }
+
+    /// Adds the last cleanup if it never got here, because the app quit or
+    /// crashed while it was still moving things (issue #36).
+    public mutating func adopt(_ last: CleanupRecord?) {
+        guard let last, !last.items.isEmpty,
+              !entries.contains(where: { abs($0.record.date.timeIntervalSince(last.date)) < 1 }) else { return }
+        append(last)
     }
 
     /// Notes items that came back, so they read "Put back" from now on.

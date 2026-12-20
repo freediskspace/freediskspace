@@ -41,6 +41,20 @@ struct HistoryPageTests {
         try? FileManager.default.trashItem(at: dir, resultingItemURL: nil)
     }
 
+    /// A Claude session is one line in History, whatever it was made of.
+    @Test func aSessionIsOneLine() throws {
+        func item(_ name: String, _ bytes: Int64, group: String? = nil) -> CleanupRecord.Item {
+            .init(originalPath: "/h/\(name)", trashedPath: "/t/\(name)", bytes: bytes, group: group)
+        }
+        let record = CleanupRecord(date: Date(), items: [item("a.jsonl", 5, group: "Claude session a"), item("b.zip", 3), item("a", 4, group: "Claude session a")])
+        #expect(record.rows.map(\.name) == ["Claude session a", "b.zip"])
+        #expect(record.rows.map(\.bytes) == [9, 3])
+        var entry = CleanupHistory.Entry(number: 1, record: record)
+        #expect(HistoryView.state(of: record.rows[0], in: entry) { $0 == "/t/a" } == .inTrash, "part of it can still come back")
+        entry.restored = ["/t/a.jsonl", "/t/a"]
+        #expect(HistoryView.state(of: record.rows[0], in: entry) { _ in false } == .putBack)
+    }
+
     @Test func cardTags() {
         #expect(HistoryView.tag([.inTrash, .inTrash]) == ("All in Trash", true))
         #expect(HistoryView.tag([.inTrash, .trashEmptied]) == ("1 in Trash", true))

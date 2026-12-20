@@ -160,8 +160,9 @@ struct HistoryView: View {
     }
 
     private func cleanupCard(_ entry: CleanupHistory.Entry, open: Bool) -> some View {
-        let items = entry.record.items.sorted { $0.bytes > $1.bytes }
-        let states = items.map { CleanupHistory.state(of: $0, in: entry, existsInTrash: exists) }
+        // A Claude session is one line, however many files it had.
+        let items = entry.record.rows.sorted { $0.bytes > $1.bytes }
+        let states = items.map { Self.state(of: $0, in: entry, existsInTrash: exists) }
         let back = items.enumerated().filter { states[$0.offset] == .inTrash }.map(\.element)
         let total = items.reduce(Int64(0)) { $0 + $1.bytes }
         return VStack(spacing: 0) {
@@ -187,7 +188,7 @@ struct HistoryView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Cleanup \(entry.number), \(Self.whenText(entry.record.date)), \(items.count) items, \(ByteFormat.string(total))")
             if open {
-                ForEach(Array(items.enumerated()), id: \.element.trashedPath) { index, item in
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     itemRow(item, state: states[index], number: entry.number)
                 }
                 if !back.isEmpty {
@@ -195,7 +196,7 @@ struct HistoryView: View {
                         Text("Each item goes back to where it was, with the same name.").font(DiskMapType.body).foregroundStyle(DiskMapTheme.ink2)
                         Spacer(minLength: 8)
                         Button {
-                            Task { await model.putBack(back, fromCleanup: entry.number) }
+                            Task { await model.putBack(back.flatMap(\.items), fromCleanup: entry.number) }
                         } label: {
                             Label(back.count == items.count ? "Put Back all \(back.count)" : "Put Back \(back.count) in Trash", systemImage: "arrow.uturn.backward")
                         }
@@ -213,15 +214,15 @@ struct HistoryView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func itemRow(_ item: CleanupRecord.Item, state: CleanupHistory.ItemState, number: Int) -> some View {
+    private func itemRow(_ item: CleanupRecord.Row, state: CleanupHistory.ItemState, number: Int) -> some View {
         let gone = state == .trashEmptied
         return HStack(spacing: 14) {
-            Text(URL(fileURLWithPath: item.originalPath).lastPathComponent)
+            Text(item.name)
                 .font(.system(size: DiskMapType.scaled(13.5), weight: .medium))
                 .foregroundStyle(gone ? DiskMapTheme.ink3 : DiskMapTheme.ink)
                 .lineLimit(1)
                 .frame(width: widthClass == .compact ? 150 : 260, alignment: .leading)
-            Text(CanonicalPath.displayPath(absolutePath: URL(fileURLWithPath: item.originalPath).deletingLastPathComponent().path))
+            Text(CanonicalPath.displayPath(absolutePath: item.folder) + (item.items.count > 1 ? " · \(item.items.count) places" : ""))
                 .font(.system(size: DiskMapType.scaled(11.5), design: .monospaced)).foregroundStyle(DiskMapTheme.ink3)
                 .lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,11 +238,11 @@ struct HistoryView: View {
                                 Text("IN TRASH").font(.system(size: DiskMapType.scaled(11), weight: .medium, design: .monospaced)).foregroundStyle(DiskMapTheme.accentDeep)
                             }
                         }
-                        Button { Task { await model.putBack([item], fromCleanup: number) } } label: {
+                        Button { Task { await model.putBack(item.items, fromCleanup: number) } } label: {
                             Label("Put Back", systemImage: "arrow.uturn.backward")
                         }
                         .buttonStyle(SecondaryButtonStyle())
-                        .accessibilityLabel("Put back \(URL(fileURLWithPath: item.originalPath).lastPathComponent)")
+                        .accessibilityLabel("Put back \(item.name)")
                     }
                 case .putBack:
                     BoardTag(text: "Put back", tone: .accent)
@@ -264,6 +265,13 @@ struct HistoryView: View {
     }
 
     // MARK: Words
+
+    /// A row is in the Trash while any of its parts still is.
+    static func state(of row: CleanupRecord.Row, in entry: CleanupHistory.Entry, existsInTrash: (String) -> Bool) -> CleanupHistory.ItemState {
+        let states = row.items.map { CleanupHistory.state(of: $0, in: entry, existsInTrash: existsInTrash) }
+        if states.contains(.inTrash) { return .inTrash }
+        return states.allSatisfy { $0 == .putBack } ? .putBack : .trashEmptied
+    }
 
     /// The card's tag: ALL IN TRASH, 2 IN TRASH, PUT BACK, TRASH EMPTIED.
     static func tag(_ states: [CleanupHistory.ItemState]) -> (text: String, accent: Bool) {

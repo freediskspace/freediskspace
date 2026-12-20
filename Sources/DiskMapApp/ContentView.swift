@@ -88,6 +88,8 @@ final class ScanModel: ObservableObject {
         // starts from the one cleanup the app already remembered.
         if recordsLastScan {
             cleanupHistory = CleanupHistory.load(from: CleanupHistory.defaultURL()) ?? CleanupHistory.seeded(from: lastCleanup)
+            // Quit or crashed halfway through a move: it belongs in History too.
+            cleanupHistory.adopt(lastCleanup)
         }
         if recordsLastScan {
             savedSearches = SavedSearches.decode(UserDefaults.standard.string(forKey: Self.savedSearchesKey))
@@ -983,7 +985,7 @@ final class ScanModel: ObservableObject {
     }
 
     func stageForCleanup(_ requests: [CleanupStageRequest]) async -> CleanupStageSummary {
-        guard !isStagingCleanup else { return CleanupStageSummary(wasBusy: true) }
+        guard !isStagingCleanup, commitProgress == nil else { return CleanupStageSummary(wasBusy: true) }
         isStagingCleanup = true
         defer { isStagingCleanup = false }
         var summary = CleanupStageSummary()
@@ -1012,23 +1014,70 @@ final class ScanModel: ObservableObject {
         return summary
     }
 
+    /// The basket as the user sees it: a Claude session is one entry.
+    var basket: [CleanupQueue.Entry] { CleanupQueue.entries(stagedItems) }
+
+    /// Adds one Claude session, all its parts as one entry. Nothing is ever
+    /// added without the user pressing the button for that session.
+    func stageSession(_ session: AISession) async {
+        let id = session.id
+        guard commitProgress == nil, let tree, let rootURL else { return }
+        let totals = selectedTotals
+        // Files are looked up on disk now; sizes come from the scan and are
+        // measured again in the basket.
+        let sizes = Dictionary(session.parts.flatMap(\.nodes).map { (tree.path(of: $0, root: rootURL).path, totals[Int($0)]) }, uniquingKeysWith: max)
+        let paths = await Task.detached(priority: .userInitiated) {
+            ClaudeSessions.files(of: id).map { path in
+                (url: URL(fileURLWithPath: path),
+                 size: sizes.filter { $0.key == path || $0.key.hasPrefix(path + "/") }.reduce(Int64(0)) { $0 + $1.value })
+            }
+        }.value
+        let group = CleanupQueue.Group(
+            title: session.title, name: "Claude session \(id.prefix(8))",
+            note: "You can’t reopen this session once the Trash is emptied. The Claude app may still list it.")
+        let refused = await cleanupQueue.stageGroup(group, paths: paths, reason: "Claude sessions")
+        await refreshQueue()
+        showToast(refused ?? "Added the session to the basket — ⇧⌘⌫ to review")
+    }
+
+    /// Claude sessions open right now, refreshed while the AI apps tab shows.
+    @Published private(set) var liveClaudeSessions = ClaudeSessions.Live()
+
+    func refreshLiveSessions() async {
+        let live = await Task.detached(priority: .utility) { ClaudeSessions.live() }.value
+        if live != liveClaudeSessions { liveClaudeSessions = live }
+    }
+
     func unstageFromCleanup(_ item: CleanupQueue.StagedItem) async {
         await cleanupQueue.unstage(id: item.id)
         await refreshQueue()
     }
 
-    func commitCleanup() async {
-        commitProgress = .verifying(done: 0, total: stagedItems.count)
+    /// Moves the confirmed items and nothing added since (`only`). The way
+    /// back is saved after every single move, so quitting or a crash halfway
+    /// leaves nothing in the Trash without a record.
+    func commitCleanup(only: Set<UUID>? = nil) async {
+        guard commitProgress == nil else { return }
+        commitProgress = .verifying(done: 0, total: only?.count ?? stagedItems.count)
         defer { commitProgress = nil }
-        let report = await cleanupQueue.commitReport { [weak self] step in
+        let started = Date()
+        let recordURL = recordsLastScan ? CleanupRecord.defaultURL() : nil
+        let report = await cleanupQueue.commitReport(only: only, moved: { items in
+            guard let recordURL else { return }
+            do { try CleanupRecord(date: started, items: items).save(to: recordURL) } catch {
+                ScanModel.appendLog("cleanup record write failed: \(error.localizedDescription)")
+            }
+        }) { [weak self] step in
             Task { @MainActor in if self?.commitProgress != nil { self?.commitProgress = step } }
         }
-        let record = CleanupRecord(report: report)
+        let record = CleanupRecord(report: report, date: started)
         if !record.items.isEmpty {
             lastCleanup = record
             persistLastCleanup()
             cleanupHistory.append(record)
             persistHistory()
+            // Pages shouldn't keep showing what just moved.
+            if let root = rootURL, !isScanning { Task { await scan(root, mode: .quick) } }
         }
         let log = CleanupPreflight.logEntries(from: report)
         lastCommitLines = log.map { entry in

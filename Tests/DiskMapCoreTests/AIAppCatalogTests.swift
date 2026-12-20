@@ -350,6 +350,9 @@ struct AIAppCatalogTests {
         let start = Date()
         let apps = AIAppCatalog.build(tree: tree, root: root, totals: tree.rollUpSizes())
         print(String(format: "AI apps grouped in %.2f s", Date().timeIntervalSince(start)))
+        let live = ClaudeSessions.live()
+        print("AI apps: \(live.ids.count) Claude sessions open now, certain: \(live.isCertain), "
+              + "\(live.ids.filter { id in ClaudeSessions.files(of: id).allSatisfy { CleanupQueue.refusal(for: URL(fileURLWithPath: $0)) != nil } }.count) of them refused by the cleanup list")
         for app in apps {
             let sessions = app.projects.flatMap(\.sessions)
             print("\(app.name): \(app.bytes / 1_000_000) MB, \(sessions.count) sessions, \(sessions.filter { $0.title != nil }.count) titled, "

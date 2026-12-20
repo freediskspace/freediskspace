@@ -1164,7 +1164,29 @@ session file. `ReadOnlyDatabase` is the only file that uses SQLite: read-only,
 never a copy, and it skips a database it could only open by creating files
 beside it. Codex needs it because older sessions are compressed. An unknown
 format shows folder sizes and no session list. Titles stay in memory: they are
-never saved, exported or logged, and "Hide titles" covers them on screen. The
-page only shows; cleanup comes later (#79). 0.5 s for 426 sessions on one Mac,
+never saved, exported or logged, and "Hide titles" covers them on screen. Only
+a Claude session can be cleaned up from it (next entry). 0.5 s for 426 sessions on one Mac,
 0.33 s for 5,000 small ones (release build). `scripts/check-ai-apps.sh` runs
 the readers on your own Mac and prints counts only.
+
+### A Claude session moves as one thing, never while open (2026-12-20)
+
+`CleanupQueue.stageGroup` holds several paths that move together and come back
+together (#79). All parts are checked before the first one moves; if one then
+fails, the others go back with `moveItem`, and any that can't stay in the Put
+Back record. `ClaudeSessions.files` looks parts up on disk at that moment, not
+in the scan; memory and worktrees are never among them. It is still the same
+queue and the Trash: no second deletion path.
+
+`ClaudeSessions.refusal` is part of the queue's own check, so it also covers a
+session file added from Biggest Files, and it runs again right before each move
+(#65). It reads the process number, start time and session id from
+`~/.claude/sessions/*.json` and nothing else (connection keys sit beside them).
+A reused process number doesn't count as open; "can't tell" does, and so does a
+session file changed in the last two minutes.
+
+The Put Back record is now written after every single move, History adopts a
+record left by a crash, quitting waits for a move to finish, only the items in
+the confirm sheet move, and pages rescan afterwards (most of #36). Codex
+sessions can't be added: Codex keeps its own index, which a moved file would
+leave wrong (#81).

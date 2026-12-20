@@ -118,6 +118,13 @@
      "joins": "Debug logs"
     },
     {
+     "pattern": "~/.claude/session-env",
+     "name": "Shell settings",
+     "advice": "fine",
+     "lose": "Shell settings saved for those sessions.",
+     "joins": "Shell settings"
+    },
+    {
      "pattern": "~/.claude/skills",
      "name": "Skills",
      "advice": "warn",

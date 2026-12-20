@@ -326,7 +326,7 @@ struct AppShellView: View {
 
     /// What's staged for the Trash, and what free space it leaves.
     private var basketCard: some View {
-        let count = model.stagedItems.count
+        let count = model.basket.count
         let freeAfter = model.analysis.volume.map { Int64($0.freeBytes) + model.reclaimableBytes }
         return VStack(alignment: .leading, spacing: 3) {
             HStack {

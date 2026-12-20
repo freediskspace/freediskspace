@@ -150,7 +150,8 @@ struct AIAppRow: Identifiable, Equatable {
 }
 
 /// Developer › AI apps (issue #73): what Claude, Codex and Cursor keep, by
-/// project and session. It only shows: nothing here can be added to Cleanup.
+/// project and session. Only a Claude session can be added to the basket, one
+/// at a time and never by itself (issue #79).
 struct AIAppsList: View {
     @ObservedObject var model: ScanModel
     @Binding var selection: String?
@@ -184,6 +185,13 @@ struct AIAppsList: View {
         }
         .catalogGate(.aiApps, model: model, title: "Reading AI apps…")
         .onAppear(perform: openBiggest)
+        .task {
+            // Sessions open and close while the page is up.
+            while !Task.isCancelled {
+                await model.refreshLiveSessions()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
         .onChange(of: model.cachedAIApps) { _, _ in openBiggest() }
     }
 
@@ -228,7 +236,7 @@ struct AIAppsList: View {
         return ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(rows) { row in
-                    AIAppRowView(row: row, share: Double(row.bytes) / Double(largest), selected: selection == row.id,
+                    AIAppRowView(row: row, isRunning: isRunning(row), share: Double(row.bytes) / Double(largest), selected: selection == row.id,
                                  hidesTitles: hidesTitles, compact: compact) {
                         selection = row.id
                     } toggle: {
@@ -255,6 +263,11 @@ struct AIAppsList: View {
         .accessibilityIdentifier("ai-apps-list")
     }
 
+    private func isRunning(_ row: AIAppRow) -> Bool {
+        if case .session(let session, _, "Claude") = row.kind { return model.liveClaudeSessions.ids.contains(session.id) }
+        return false
+    }
+
     private func toggle(_ row: AIAppRow) {
         guard row.canOpen else { return }
         if open.contains(row.id) { open.remove(row.id) } else { open.insert(row.id) }
@@ -263,6 +276,7 @@ struct AIAppsList: View {
 
 private struct AIAppRowView: View {
     var row: AIAppRow
+    var isRunning: Bool
     var share: Double
     var selected: Bool
     var hidesTitles: Bool
@@ -297,6 +311,7 @@ private struct AIAppRowView: View {
                 Text(detail).font(DiskMapType.secondary).foregroundStyle(DiskMapTheme.ink3).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
+            if isRunning { BoardTag(text: "Open now", tone: .accent) }
             if !trailing.isEmpty {
                 Text(trailing).font(DiskMapType.figureSmall).foregroundStyle(tint).lineLimit(1).fixedSize()
             }
@@ -323,7 +338,7 @@ private struct AIAppRowView: View {
         .onTapGesture(perform: select)
         .simultaneousGesture(TapGesture(count: 2).onEnded { if row.canOpen { toggle() } })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([name, ByteFormat.string(row.bytes), detail, trailing].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([name, isRunning ? "open now" : "", ByteFormat.string(row.bytes), detail, trailing].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(row.canOpen ? (row.isOpen ? "Open" : "Closed") : "")
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction(named: row.isOpen ? "Close" : "Open") { toggle() }
@@ -399,11 +414,14 @@ struct AIAppsInspector: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { content(row) }.padding(20)
                 }
-                if let path = Self.mainPath(row, model: model) {
-                    Button("Show in Finder") { Self.reveal([path]) }
-                        .buttonStyle(SecondaryButtonStyle(fullWidth: true))
-                        .padding(20)
+                VStack(spacing: 10) {
+                    if let path = Self.mainPath(row, model: model) {
+                        Button("Show in Finder") { Self.reveal([path]) }
+                            .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                    }
+                    if case .session(let session, _, "Claude") = row.kind { addButton(session) }
                 }
+                .padding(20)
             }
             .accessibilityIdentifier("ai-apps-inspector")
         } else {
@@ -420,9 +438,10 @@ struct AIAppsInspector: View {
                   ? [("Sessions", app.sessionCount.formatted()), ("Projects", app.projects.count.formatted()),
                      ("Sessions hold", ByteFormat.string(app.projects.flatMap(\.sessions).reduce(0) { $0 + $1.bytes }))]
                   : [("Sessions", "Not listed")])
-            note(app.sessionsNotRecognised ? "This version isn’t recognised yet" : app.listsSessions ? "Only showing" : "Chats share one file",
+            note(app.sessionsNotRecognised ? "This version isn’t recognised yet" : app.id == "claude" ? "One session at a time" : app.listsSessions ? "Only showing" : "Chats share one file",
                  app.sessionsNotRecognised ? "The session files look different from what freedisk.space knows, so only folder sizes are shown."
-                 : app.listsSessions ? "Nothing on this page can be removed yet. Use it to find what is big, then delete it in \(app.name)."
+                 : app.id == "claude" ? "Choose a session to add it to the basket. Worktrees, memory and everything else here only show their size."
+                 : app.listsSessions ? "Codex keeps its own list of sessions, and moving a file away would leave that list wrong. Delete sessions in Codex itself."
                  : "\(app.name) keeps every chat in one database, so they can’t be sized one by one. Removing chats there doesn’t shrink the file.")
             if !app.outsideScan.isEmpty {
                 section("Not in this scan") {
@@ -440,7 +459,9 @@ struct AIAppsInspector: View {
             head("Session in \(app)", AIAppRow.title(session, hidden: hidesTitles), project.path, session.bytes)
             facts([("Last used", lastUsed(session.lastUsed)), ("Helpers", session.helperCount.formatted()), ("Session", String(session.id.prefix(8)))])
             fills(session.parts)
-            note("If you removed it", "The conversation would be gone and \(app) couldn’t continue it. Your project’s own files are not in here.")
+            note("If you remove it", app == "Claude"
+                 ? "It goes to the Trash with all its parts, and Put Back brings it back. Once the Trash is emptied, the conversation is gone. Your project’s own files are not in here."
+                 : "The conversation would be gone and \(app) couldn’t continue it. Your project’s own files are not in here.")
         case .shared(let app):
             head("Not tied to a session", app.name, nil, row.bytes)
             fills(app.shared)
@@ -456,6 +477,31 @@ struct AIAppsInspector: View {
     }
 
     // MARK: Pieces
+
+    private func isStaged(_ session: AISession) -> Bool {
+        model.stagedItems.contains { $0.group?.name == "Claude session \(session.id.prefix(8))" }
+    }
+
+    /// Only Claude's: Codex keeps rows in its databases that moving a file
+    /// would leave behind (issue #81).
+    @ViewBuilder
+    private func addButton(_ session: AISession) -> some View {
+        let running = model.liveClaudeSessions.ids.contains(session.id)
+        let staged = isStaged(session)
+        Group {
+            if running || staged {
+                Button(running ? "Open in Claude" : "In the basket") {}
+                    .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                    .disabled(true)
+                    .help(running ? "Close this session in Claude first." : "Open the basket to review it.")
+            } else {
+                Button("Add \(ByteFormat.hero(session.bytes)) to basket") { Task { await model.stageSession(session) } }
+                    .buttonStyle(AccentButtonStyle(large: true, fullWidth: true, hard: true))
+                    .help("Adds every part of this session. Nothing moves until you confirm in the basket.")
+            }
+        }
+        .accessibilityIdentifier("ai-add-session")
+    }
 
     private func head(_ label: String, _ name: String, _ path: String?, _ bytes: Int64) -> some View {
         VStack(alignment: .leading, spacing: 6) {
