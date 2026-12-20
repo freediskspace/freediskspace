@@ -257,8 +257,6 @@ public sealed class AiAppsPage : UserControl
             button.Background = rest;
             button.BorderBrush = Ui.Brush(on ? "AppAccent" : "RdLine");
             button.BorderThickness = new Thickness(1);
-            button.MaxWidth = 260;
-            button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.Margin = new Thickness(grid.ColumnDefinitions.Count == 0 ? 0 : 8, 0, 0, 0);
             if (!on)
             {
@@ -267,7 +265,7 @@ public sealed class AiAppsPage : UserControl
             }
             System.Windows.Automation.AutomationProperties.SetAutomationId(button, "ai-filter-" + filter.ToString().ToLowerInvariant());
             if (on) System.Windows.Automation.AutomationProperties.SetItemStatus(button, "On");
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 268 });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = grid.ColumnDefinitions.Count == 0 ? 260 : 268 });
             Grid.SetColumn(button, grid.ColumnDefinitions.Count - 1);
             grid.Children.Add(button);
         }
@@ -418,7 +416,7 @@ internal sealed class AiAppsMapView : Border
         string size = ByteFormat.Format(tile.Bytes), age = tile.IsFolded ? "" : AiAppRow.Age(tile.Chats[0].Session.LastUsedUtc);
         string ink = state switch { State.Lit => "RdOnLitTile", State.Dimmed => "RdInk2", _ => "RdInk" };
         var face = new Grid();
-        if (tile.Rect is { Width: >= 44, Height: >= 18 })
+        if (tile.Rect is { Width: >= 36, Height: >= 18 })
         {
             var words = new StackPanel { Margin = new Thickness(7, tile.Rect.Height >= 24 ? 4 : 1, running ? 14 : 5, 0), VerticalAlignment = VerticalAlignment.Top };
             var name = Rd.Text(title, 12, null, ink);

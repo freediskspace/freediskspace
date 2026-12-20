@@ -385,7 +385,7 @@ private struct TileView: View {
             ZStack(alignment: .topLeading) {
                 shape.fill(fill)
                 if hovering { shape.fill(state == .lit ? Color.white.opacity(0.14) : DiskMapTheme.hover) }
-                if tile.rect.width >= 44, tile.rect.height >= 18 {
+                if tile.rect.width >= 36, tile.rect.height >= 18 {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(DiskMapType.secondary).lineLimit(tile.rect.height >= 62 ? 2 : 1)
                         if tile.rect.height >= 40 { Text(size).font(DiskMapType.figureSmall).opacity(0.85).lineLimit(1) }

@@ -125,9 +125,9 @@ internal sealed class AiAppRow
             if (Part is not null || IsShared) return "";
             if (Session is { } session) return session.HelperCount > 0 ? Count(session.HelperCount, "helper") : "";
             if (Project is { } project)
-                return Count(project.Sessions.Count, "session") + (project.Place == AiProjectPlace.Missing ? " · project folder is gone" : "");
+                return Count(project.Sessions.Count, "chat") + (project.Place == AiProjectPlace.Missing ? " · project folder is gone" : "");
             if (App.SessionsNotRecognised) return "Chat format not recognised";
-            return App.ListsSessions ? $"{Count(App.SessionCount, "session")} in {Count(App.Projects.Count, "project")}" : "By folder";
+            return App.ListsSessions ? $"{Count(App.SessionCount, "chat")} in {Count(App.Projects.Count, "project")}" : "By folder";
         }
     }
 

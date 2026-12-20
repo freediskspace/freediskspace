@@ -24,7 +24,7 @@ public sealed class BasketWindow : Window
 
     private readonly Grid _root = new();
     private CleanupQueue.Entry? _lastRemoved;
-    /// <summary>A session shows its title here unless titles are hidden (Developer › AI apps).</summary>
+    /// <summary>A session shows its title here unless titles are hidden (AI apps).</summary>
     private readonly bool _hidesTitles = AppSettings.Load().HideAiTitles;
     private DispatcherTimer? _undoTimer;
     private FrameworkElement? _undoBar;

@@ -966,7 +966,7 @@ reachable here, and its behaviour has xUnit coverage.
 
 ## 15. AI apps (2026-12-20)
 
-The Mac's Developer › AI apps (pull requests #100 and #101), with the same names, words, order
+The Mac's AI apps (pull requests #100 and #101), with the same names, words, order
 and rules. Built on a Mac, then tested on a real Windows 11 PC on 2026-12-20 (WIN-121).
 
 - [x] **WIN-118: What AI apps can't give back is never staged (#58).** `CleanupQueue.AiAppPlaces`:
@@ -986,9 +986,13 @@ and rules. Built on a Mac, then tested on a real Windows 11 PC on 2026-12-20 (WI
   protected; Codex has a second package for its runtime, and a service that runs with Codex closed; `procStart` is
   a FILETIME. With Codex and Cursor open, nothing of theirs can be moved. Left: older installs
   (`%APPDATA%\Claude`).
-- [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps tab.
+- [x] **WIN-123: A page of its own (Mac: AIAppsPage.swift).** "AI apps" in the sidebar, no longer a tab of
+  Developer: what the storage is made of, three buttons (Not opened in a month, Biggest, Project folder is
+  gone), and a map of every chat by project. The list is one switch away. `AiAppsMap.cs` gives the same
+  blocks as the Mac for the same chats (`AiAppsMapTests`, same numbers as `AIAppsMapTests.swift`).
+- [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps page.
 
-Different from the Mac: the apps' icons (no sparkles or cursor in the bundled set).
+Different from the Mac: the apps' icons (no sparkles, cursor or double bubble in the bundled set).
 
 ## Suggested order
 

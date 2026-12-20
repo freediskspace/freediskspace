@@ -3,7 +3,7 @@ import Testing
 @testable import DiskMapApp
 @testable import DiskMapCore
 
-/// The AI apps tab (issue #73): what is listed, in which order, and that
+/// The AI apps page (issue #73): what is listed, in which order, and that
 /// hidden titles stay hidden. All data here is made up.
 @Suite("AI apps page")
 @MainActor

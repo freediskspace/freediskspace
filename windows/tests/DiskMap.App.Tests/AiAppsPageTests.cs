@@ -13,7 +13,7 @@ using DiskMap.Core;
 namespace DiskMap.App.Tests;
 
 /// <summary>
-/// The AI apps tab (issue #96; Mac: AIAppsPageTests.swift): what is listed, in which order, and that
+/// The AI apps page (issue #96; Mac: AIAppsPageTests.swift): what is listed, in which order, and that
 /// hidden titles stay hidden, in the basket too. All data here is made up.
 /// </summary>
 public class AiAppsPageTests
