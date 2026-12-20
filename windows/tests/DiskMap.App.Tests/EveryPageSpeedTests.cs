@@ -29,6 +29,9 @@ public class EveryPageSpeedTests
         {
             try { Run(root, line => File.AppendAllText(output, line + "\n"), Path.GetDirectoryName(Path.GetFullPath(output))!); }
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+            // The windows of this thread are gone before it ends: one that closed later ran code on a dead
+            // thread and took the whole test process down (seen once on CI).
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
