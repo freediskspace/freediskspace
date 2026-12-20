@@ -74,6 +74,10 @@ struct CommandPalette: View {
                     symbol: "trash", trailing: CommandPalette.shortcut(for: .cleanSafe), trailingAccent: true) { model.destination = .cleanSafe },
             Command(title: "Open Developer", subtitle: "Xcode, simulators, Docker, node_modules", symbol: "chevron.left.forwardslash.chevron.right",
                     trailing: dev > 0 ? ByteFormat.hero(dev) : CommandPalette.shortcut(for: .developerStorage)) { model.destination = .developerStorage },
+            Command(title: "AI apps", subtitle: "Claude, Codex and Cursor, by project and session", symbol: "sparkles") {
+                model.requestedDeveloperTab = DeveloperStorageView.TableTab.aiApps.rawValue
+                model.destination = .developerStorage
+            },
             Command(title: "Open Explore", subtitle: "Every folder drawn to its size", symbol: "square.grid.2x2") {
                 model.destination = .visualize
             },
