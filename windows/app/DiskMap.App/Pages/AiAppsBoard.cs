@@ -228,7 +228,7 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         System.Windows.Automation.AutomationProperties.SetAutomationId(hide, "ai-hide-titles");
         hide.Click += (_, _) => SetHidden(!HidesTitles);
         var label = Rd.Text("Hide titles", 12, null, "RdInk2");
-        label.Margin = new Thickness(6, 0, 0, 0);
+        label.Margin = new Thickness(0);
         label.Cursor = Cursors.Hand;
         label.MouseLeftButtonUp += (_, _) => SetHidden(!HidesTitles);
         return new StackPanel
