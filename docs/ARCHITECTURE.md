@@ -1137,3 +1137,34 @@ nothing read) start ticked. `profiles.json` maps tools to developer
 ecosystems; Developer shows the profile's ecosystems with the rest as "also
 found on this PC" (one click shows one), and leaves the sidebar when a profile
 has none. Skipping shows everything; Settings → General → Your setup reopens it.
+
+### The never-stage list covers parents, real paths and AI apps (2026-12-20)
+
+`CleanupQueue.neverStage` replaces `excludedPrefixes` (#27, #50, #57).
+`NeverStage` refuses a listed place, anything inside it and any folder that
+contains it, on the path as given and on its real path (`..`, letter case,
+`/var`, links above the item), when an item is added and again right before it
+moves. A parent swapped for a link after staging stops the move. Put Back no
+longer trusts its record: the item must be inside a Trash and the old place
+must not be listed. New entries: the memory, settings, sign-ins and live
+databases of Claude, Codex, Cursor, VS Code, Gemini, Antigravity, Copilot,
+Ollama and Hugging Face. For those, a parent folder is refused only while such
+a file is really in it, so an old project's sessions can still go. A cost we
+accept: the leftovers of an uninstalled Cursor, VS Code or Claude can't be
+staged as one folder, only their parts.
+
+### AI apps: grouped from the scan, read-only (2026-12-20)
+
+Developer › AI apps shows app → project → session (#59, #61–#63, #66, #69,
+#73; plan in issue #56). It is a tab, not a seventh sidebar page. `AIAppCatalog`
+groups nodes of the finished scan, so nothing is walked twice and every byte is
+counted once. `ai-apps.json` names the folders; only Claude and Codex need code
+to read sessions. `TranscriptEnds` reads at most the first and last 64 KB of a
+session file. `ReadOnlyDatabase` is the only file that uses SQLite: read-only,
+never a copy, and it skips a database it could only open by creating files
+beside it. Codex needs it because older sessions are compressed. An unknown
+format shows folder sizes and no session list. Titles stay in memory: they are
+never saved, exported or logged, and "Hide titles" covers them on screen. The
+page only shows; cleanup comes later (#79). 0.5 s for 426 sessions on one Mac,
+0.33 s for 5,000 small ones (release build). `scripts/check-ai-apps.sh` runs
+the readers on your own Mac and prints counts only.

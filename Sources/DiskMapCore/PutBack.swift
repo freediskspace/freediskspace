@@ -67,6 +67,10 @@ extension CleanupQueue {
     /// something new already sits at its old path (nothing is replaced). A
     /// missing parent folder is recreated. Only `FileManager.moveItem`.
     ///
+    /// The record is a file on disk, so it isn't trusted: an item must still
+    /// be inside a Trash, and nothing is put inside a place on the never-stage
+    /// list or through a link that replaced a missing parent (issue #27).
+    ///
     /// `move` is a seam for tests; production code uses the default.
     public static func putBack(
         _ record: CleanupRecord,
@@ -83,13 +87,26 @@ extension CleanupQueue {
                 report.skipped.append((item, "Already removed from the Trash"))
                 continue
             }
+            guard isInTrash(item.trashedPath) else {
+                report.skipped.append((item, "It isn’t in the Trash, so it was left where it is"))
+                continue
+            }
+            if NeverStage.isInside(listedPlace: item.originalPath, places: neverStage, home: NSHomeDirectory()) {
+                report.skipped.append((item, "Its old place is protected. Move it back in Finder if you’re sure."))
+                continue
+            }
             guard !exists(item.originalPath) else {
                 report.skipped.append((item, "Something new is at \(CanonicalPath.displayPath(absolutePath: item.originalPath))"))
                 continue
             }
             let original = URL(fileURLWithPath: item.originalPath)
+            let parent = original.deletingLastPathComponent()
+            if !fileManager.fileExists(atPath: parent.path), NeverStage.passesThroughLink(parent.path) {
+                report.skipped.append((item, "Its old folder is gone and a link is in the way"))
+                continue
+            }
             do {
-                try fileManager.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
                 try move(URL(fileURLWithPath: item.trashedPath), original)
                 report.restored.append(item)
             } catch {
@@ -97,6 +114,15 @@ extension CleanupQueue {
             }
         }
         return report
+    }
+
+    /// True for something inside a `.Trash` folder (the home one or iCloud
+    /// Drive's) or a volume's `.Trashes/<user id>`, on its real path.
+    static func isInTrash(_ path: String) -> Bool {
+        let folders = NeverStage.segments(of: NeverStage.realPath(path)).dropLast()
+        if folders.contains(".Trash") { return true }
+        guard let index = folders.firstIndex(of: ".Trashes"), index + 1 < folders.count else { return false }
+        return folders[index + 1] == String(getuid())
     }
 }
 

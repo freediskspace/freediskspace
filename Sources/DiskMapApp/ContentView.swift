@@ -237,6 +237,11 @@ final class ScanModel: ObservableObject {
     /// until read; read with the space account after each scan.
     @Published var systemStorage: [SystemStorageCatalog.Item]?
     /// Xcode and simulator storage (P3), measured where it lives.
+    /// AI apps by project and session. Holds session titles, so it is never
+    /// saved, exported or logged.
+    @Published private(set) var cachedAIApps: [AIAppStorage] = []
+    /// The Developer tab to open next, set from ⌘K.
+    @Published var requestedDeveloperTab: String?
     @Published var xcodeStorage: [SystemStorageCatalog.Item]?
     /// Time Machine snapshot deletion from "Where's the rest?" (decision D1).
     enum SnapshotDeletion: Equatable {
@@ -834,7 +839,7 @@ final class ScanModel: ObservableObject {
     /// Measured before this (TASK-042): building all five eagerly held first
     /// paint for ~7.7 s on a home scan.
     enum Catalog: Hashable, CaseIterable, Sendable {
-        case forgotten, reviewables, developer, oldDownloads, largeMedia
+        case forgotten, reviewables, developer, oldDownloads, largeMedia, aiApps
     }
 
     /// Catalogs whose cache matches the current tree and basis. Distinguishes
@@ -860,6 +865,7 @@ final class ScanModel: ObservableObject {
         cachedDeveloper = .empty
         cachedOldDownloads = .empty
         cachedLargeMedia = .empty
+        cachedAIApps = []
         catalogGeneration += 1
     }
 
@@ -869,6 +875,7 @@ final class ScanModel: ObservableObject {
         case developer(DeveloperCatalogResult)
         case oldDownloads(OldDownloadsCatalogResult)
         case largeMedia(MediaCatalogResult)
+        case aiApps([AIAppStorage])
     }
 
     /// Builds `catalog` if it is not ready, or waits for the build already in
@@ -919,6 +926,8 @@ final class ScanModel: ObservableObject {
             return .oldDownloads(OldDownloadsCatalog.build(tree: tree, root: root, totals: totals))
         case .largeMedia:
             return .largeMedia(MediaCatalog.build(tree: tree, root: root, totals: totals))
+        case .aiApps:
+            return .aiApps(AIAppCatalog.build(tree: tree, root: root, totals: totals))
         }
     }
 
@@ -936,6 +945,8 @@ final class ScanModel: ObservableObject {
             cachedOldDownloads = result
         case .largeMedia(let result):
             cachedLargeMedia = result
+        case .aiApps(let apps):
+            cachedAIApps = apps
         }
     }
 

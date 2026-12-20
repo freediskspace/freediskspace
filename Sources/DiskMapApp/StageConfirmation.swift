@@ -109,18 +109,24 @@ extension ScanModel {
 
     static func stagedToast(_ summary: CleanupStageSummary) -> String {
         summary.added > 0 ? "Added \(countLabel(summary.added, "item")) to the basket — ⇧⌘⌫ to review"
-            : summary.alreadyPresent > 0 ? "Already in the basket" : "Blocked by safety rules"
+            : summary.alreadyPresent > 0 ? "Already in the basket"
+            : summary.rejectedURLs.first.flatMap(CleanupQueue.refusal(for:)) ?? "Blocked by safety rules"
     }
 
     /// One item: things macOS manages are refused with what to do instead;
     /// risky ones ask first. Nil when refused or cancelled.
     func stageOne(_ request: CleanupStageRequest, allowing: Set<String> = []) async -> CleanupStageSummary? {
         let verdict = Self.verdict(for: request)
+        if !allowing.contains(verdict.storageClass.id), verdict.advice == .never {
+            showToast("macOS manages this. " + (verdict.instead ?? verdict.note ?? "It can’t go in the basket."))
+            return nil
+        }
+        // Said before the "are you sure?" sheet: a yes there couldn't add it.
+        if let reason = CleanupQueue.refusal(for: request.url) {
+            showToast(reason)
+            return nil
+        }
         if !allowing.contains(verdict.storageClass.id) {
-            if verdict.advice == .never {
-                showToast("macOS manages this. " + (verdict.instead ?? verdict.note ?? "It can’t go in the basket."))
-                return nil
-            }
             if verdict.advice == .warn {
                 let confirmed = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
                     var resolved = false

@@ -40,6 +40,9 @@ public actor CleanupQueue {
         /// Nil until a commit fails on it. The item stays staged — nothing
         /// is ever deleted permanently instead (AGENTS.md rule 1).
         public internal(set) var lastFailure: String? = nil
+        /// Where the item really was when it was added, with links above it
+        /// resolved. A commit refuses it if that has changed since.
+        var realPath: String
     }
 
     /// A move-to-Trash error as one sentence a person can act on.
@@ -132,26 +135,104 @@ public actor CleanupQueue {
     private var scanContext: StorageSharing.ScanContext?
     private var measurementWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// Paths that must never be staged, regardless of what a scan or
+    /// Places that must never be staged, regardless of what a scan or
     /// heuristic suggests. This is a second, independent safety net on
     /// top of relying on SIP/permissions to fail the delete — belt and
     /// suspenders, since a permission failure is a worse UX than never
     /// offering the item at all.
-    private static let excludedPrefixes: [String] = [
-        "/System",
-        "/Library/Apple",
-        "/private/var/db",
-        NSHomeDirectory() + "/Library/Keychains",
+    ///
+    /// `NeverStage` applies it: the place itself, anything inside it and any
+    /// folder that contains it are refused, on the real path, when an item is
+    /// added and again right before it moves.
+    static let neverStage: [NeverStage.Place] = [
+        .init("/System", keeps: "macOS itself"),
+        .init("/Library/Apple", keeps: "macOS itself"),
+        .init("/private/var/db", keeps: "macOS's own databases"),
+        .init("~/Library/Keychains", keeps: "your saved passwords"),
         // Aerial wallpaper and screen saver videos (macOS 26 and earlier
         // locations) and the wallpaper agent's cache: macOS manages them and
         // Apple calls deleting the cache risky. Added 2026-10-22 at the
         // maintainer's request (rule 3); "What macOS keeps" guides instead.
-        NSHomeDirectory() + "/Library/Application Support/com.apple.wallpaper/aerials",
-        "/Library/Application Support/com.apple.idleassetsd",
-        NSHomeDirectory() + "/Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.caches",
-    ]
+        .init("~/Library/Application Support/com.apple.wallpaper/aerials", keeps: "wallpapers macOS manages"),
+        .init("/Library/Application Support/com.apple.idleassetsd", keeps: "wallpapers macOS manages"),
+        .init("~/Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.caches", keeps: "wallpapers macOS manages"),
+    ] + aiAppPlaces
 
-    public init() {}
+    /// What AI apps can't give back: memory notes, settings, sign-ins and live
+    /// databases (issue #57, added 2026-12-20, rule 3). Another cleaner once
+    /// erased people's Claude memory folders. Sessions, caches and downloads
+    /// are not listed, so each of those can still be staged by itself.
+    static let aiAppPlaces: [NeverStage.Place] = {
+        func places(_ app: String, _ folder: String, _ groups: [(keeps: String, names: [String])]) -> [NeverStage.Place] {
+            groups.flatMap { group in
+                group.names.map { .init("\(folder)/\($0)", keeps: "\(app)'s \(group.keeps)", refusesParentsAlways: false) }
+            }
+        }
+        let support = "~/Library/Application Support"
+        let editorFiles = [
+            (keeps: "chats and settings database", names: ["User/globalStorage/state.vscdb", "User/globalStorage/state.vscdb-wal", "User/globalStorage/state.vscdb-shm"]),
+            (keeps: "settings", names: ["User/settings.json"]),
+            (keeps: "unsaved files", names: ["Backups"]),
+        ]
+        return [
+            places("Claude", "~", [("settings and sign-in", [".claude.json"])]),
+            places("Claude", "~/.claude", [
+                ("memory", ["projects/*/memory", "agent-memory", "CLAUDE.md"]),
+                ("settings and sign-in", [".claude.json", ".credentials.json", "settings*.json"]),
+                ("running sessions and jobs", ["sessions", "jobs", "daemon"]),
+            ]),
+            places("Claude", "\(support)/Claude", [
+                ("settings and sign-in", ["config.json", "claude_desktop_config.json", "Cookies", "Local State", ".audit-key",
+                                          "cli-session-handles.key", "buddy-tokens.json"]),
+                ("workspaces", ["spaces-present"]),
+                ("files inside its virtual machine", ["vm_bundles/*/sessiondata.img"]),
+            ]),
+            places("Codex", "~/.codex", [
+                ("memory", ["memories", "AGENTS.md"]),
+                ("settings and sign-in", ["auth.json", "config.toml"]),
+                ("databases", ["*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "sqlite"]),
+            ]),
+            places("Cursor", "\(support)/Cursor", editorFiles),
+            places("VS Code", "\(support)/Code", editorFiles),
+            places("Gemini", "~/.gemini", [
+                ("memory", ["GEMINI.md", "tmp/*/memory"]),
+                ("settings and sign-in", ["oauth_creds.json", "google_accounts.json", "mcp-oauth-tokens.json", "settings.json",
+                                          "trustedFolders.json", "projects.json"]),
+            ]),
+            places("Antigravity", "~/.gemini", [
+                ("sign-in", ["*oauth-token", "*/*oauth-token", "*/plugin_data/*/token.json"]),
+            ]),
+            places("Copilot", "~/.copilot", [
+                ("settings and sign-in", ["config.json", "settings.json", "mcp-*", "permissions-config.json", "providers.json"]),
+            ]),
+            places("Ollama", "~/.ollama", [("sign-in key", ["id_ed25519"])]),
+            places("Hugging Face", "~/.cache/huggingface", [("sign-in", ["token"])]),
+        ].flatMap { $0 }
+    }()
+
+    /// Whose home folder `~` means in the list. Tests use a fake one.
+    private let home: String
+
+    public init() { self.init(home: NSHomeDirectory()) }
+
+    init(home: String) { self.home = home }
+
+    /// Why this item would be refused, as a sentence for the user, or nil
+    /// when it can be added to the cleanup list.
+    public static func refusal(for url: URL) -> String? {
+        refusal(for: url.standardizedFileURL.path, home: NSHomeDirectory())
+    }
+
+    /// The never-stage list, then the classifier on the path as given and on
+    /// the real one.
+    static func refusal(for path: String, home: String) -> String? {
+        if let reason = NeverStage.refusal(for: path, places: neverStage, home: home) { return reason }
+        for spelling in Set([path, NeverStage.realPath(path)]) {
+            let preflight = CleanupPreflight.evaluate(url: URL(fileURLWithPath: spelling))
+            if !preflight.allowed { return preflight.assessment.reason }
+        }
+        return nil
+    }
 
     /// Called after every scan (and with nil when the tree is gone), so
     /// staging can measure from the tree when that is exact (TASK-082).
@@ -166,15 +247,9 @@ public actor CleanupQueue {
         sharesStorageGroup: String? = nil,
         groupCopyCount: Int = 1
     ) async -> Bool {
-        let path = url.path
-        guard !Self.excludedPrefixes.contains(where: { path.hasPrefix($0) }) else {
-            return false
-        }
-        let preflight = CleanupPreflight.evaluate(url: url)
-        guard preflight.allowed else {
-            return false
-        }
+        // Standardized first: what is checked is exactly what would be moved.
         let standardized = url.standardizedFileURL
+        guard Self.refusal(for: standardized.path, home: home) == nil else { return false }
         guard !items.contains(where: { $0.url.standardizedFileURL == standardized }) else { return false }
 
         let item = StagedItem(
@@ -184,7 +259,8 @@ public actor CleanupQueue {
             sharesStorageGroup: sharesStorageGroup,
             groupCopyCount: max(groupCopyCount, 1),
             sharing: nil,
-            isMeasuring: true
+            isMeasuring: true,
+            realPath: NeverStage.realPath(standardized.path)
         )
         items.append(item)
         // Measure off the actor and off Swift's cooperative pool, so staging
@@ -461,6 +537,13 @@ public actor CleanupQueue {
                 continue
             }
             do {
+                // Checked again now: the folder above may have been swapped
+                // for a link, or protected files may have appeared, since the
+                // item was added (issue #27).
+                if let reason = Self.refusal(for: path, home: home) { throw CleanupRefusal(reason: reason) }
+                guard item.realPath == NeverStage.realPath(path) else {
+                    throw CleanupRefusal(reason: "The folder it’s in now points somewhere else. Remove it from the list and add it again if you’re sure.")
+                }
                 let trashed = try move(item.url)
                 moved.insert(path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path)
                 outcomes.append((item, nil, false, trashed))
