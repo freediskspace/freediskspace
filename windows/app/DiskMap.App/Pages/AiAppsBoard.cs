@@ -281,7 +281,7 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
     {
         bool running = IsRunning(row);
         string name = row.Name(HidesTitles), size = ByteFormat.Format(row.Bytes);
-        var grid = new Grid { Height = row.Level == 0 ? 48 : 36, Margin = new Thickness(10 + row.Level * 22, 0, 18, 0) };
+        var grid = new Grid { Margin = new Thickness(10 + row.Level * 22, 0, 18, 0) };
         int columns = 0;
         void put(FrameworkElement element, GridLength width, double left = 10)
         {
@@ -337,11 +337,13 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         var layers = new Grid();
         layers.Children.Add(grid);
         layers.Children.Add(edge);
-        var line = new Border { Child = layers, BorderBrush = Ui.Brush("RdLine"), BorderThickness = new Thickness(0, 0, 0, 1) };
         string state = row.CanOpen ? row.IsOpen ? "expanded" : "collapsed" : "";
         string spoken = string.Join(", ", new[] { name, running ? "open now" : "", size, row.Detail, row.Trailing, state }.Where(t => t.Length > 0));
-        var host = new ListRow(line, spoken, () => Select(row), row.CanOpen ? () => Toggle(row) : null)
+        var host = new ListRow(layers, spoken, () => Select(row), row.CanOpen ? () => Toggle(row) : null)
         {
+            // The whole row is its face: no theme margin or border around the selection.
+            Height = row.Level == 0 ? 48 : 36, MinHeight = 0, Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            BorderBrush = Ui.Brush("RdLine"), BorderThickness = new Thickness(0, 0, 0, 1),
             Hover = Rd.WithOpacity(Ui.Brush("RdSoft"), 0.6),
         };
         host.Paint = on =>
@@ -546,9 +548,8 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
             row.Children.Add(size);
             row.Children.Add(Rd.Text(part.Name, 13));
             // The biggest of its places: File Explorer shows one at a time.
-            var button = Rd.Pressable(row, $"{part.Name}, {ByteFormat.Format(part.Bytes)}", () => Explorer.Reveal(Model.PathOf(part.Nodes.MaxBy(Size))), 0);
+            var button = Rd.Pressable(row, $"{part.Name}, {ByteFormat.Format(part.Bytes)}", () => Explorer.Reveal(Model.PathOf(part.Nodes.MaxBy(Size))), 0, stretch: true);
             button.ToolTip = part.Lose + " Click to show it in File Explorer.";
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             list.Children.Add(new Border { Child = button, BorderBrush = Ui.Brush("RdLine"), BorderThickness = new Thickness(0, list.Children.Count > 0 ? 1 : 0, 0, 0) });
         }
         return Section("What fills it", Rd.Surface(list, "RdCard", 10));

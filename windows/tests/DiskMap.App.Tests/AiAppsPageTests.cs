@@ -180,7 +180,7 @@ public class AiAppsPageTests
                 Assert.Contains(rows, r => r.StartsWith("Water the plants, "));
                 Assert.NotNull(Find(page, "ai-add-session"));
             }
-            window.Close();
+            window.Dispose();
         }
 
         App.ApplyTheme(false);
@@ -200,18 +200,14 @@ public class AiAppsPageTests
         app.Shutdown();
     }
 
-    private static Window Show(FrameworkElement page, string size)
+    /// <summary>The page in a bare window of its own: an ordinary one is cut to the screen, and CI's is small.</summary>
+    private static System.Windows.Interop.HwndSource Show(FrameworkElement page, string size)
     {
         var parts = size.Split('x').Select(double.Parse).ToArray();
         page.Width = parts[0];
         page.Height = parts[1];
-        var window = new Window
-        {
-            Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowActivated = false,
-            ShowInTaskbar = false, Left = -10_000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual,
-        };
-        window.Show();
-        return window;
+        return new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("render", (int)parts[0], (int)parts[1])
+            { PositionX = -10_000, PositionY = 0, WindowStyle = unchecked((int)0x90000000) }) { RootVisual = page };   // WS_POPUP | WS_VISIBLE
     }
 
     private static void Save(FrameworkElement element, string path)

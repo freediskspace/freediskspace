@@ -631,10 +631,14 @@ public sealed class DeveloperBoardPage : UserControl
         }
         if (_tab == Tab.AiApps)
         {
-            var field = SearchField("Filter by project or title", _class == Rd.WidthClass.Compact ? 180 : 260, _ai.Query, q => _ai.Query = q);
-            field.Margin = new Thickness(8, 0, 0, 0);
-            Grid.SetColumn(field, 3);
-            grid.Children.Add(field);
+            double wanted = _class == Rd.WidthClass.Compact ? 180 : 260;
+            var field = SearchField("Filter by project or title", wanted, _ai.Query, q => _ai.Query = q);
+            field.HorizontalAlignment = HorizontalAlignment.Right;
+            // Five tabs leave a narrow window little room: the field gives way, never the tabs.
+            var room = new Grid { Margin = new Thickness(8, 0, 0, 0), Children = { field } };
+            room.SizeChanged += (_, e) => field.Width = Math.Clamp(e.NewSize.Width, 60, wanted);
+            Grid.SetColumn(room, 2);
+            grid.Children.Add(room);
         }
         return grid;
     }
