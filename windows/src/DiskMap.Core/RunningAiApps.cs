@@ -39,10 +39,17 @@ internal static class RunningAiApps
         return RealPath.IsAtOrBelow(real, RealPath.OfFolderRecently(RealPath.Join(pattern)));
     }
 
+    /// <summary>
+    /// A Windows service that comes with Codex, starts with the PC and never ends (seen on a PC,
+    /// 2026-12-20). It runs with Codex closed, so it says nothing about the app.
+    /// </summary>
+    private const string CodexService = "codex-windows-sandbox-service";
+
     private static bool IsProgram(string path, App app)
     {
         string name = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
         if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        if (name.Equals(CodexService, StringComparison.OrdinalIgnoreCase)) return false;
         return app.Programs.Any(p => path.Contains(p, StringComparison.OrdinalIgnoreCase)) || app.Names.Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 

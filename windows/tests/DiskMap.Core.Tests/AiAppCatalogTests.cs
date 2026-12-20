@@ -376,6 +376,8 @@ public class AiAppCatalogTests
         }
         var live = ClaudeSessions.WhatIsOpen();
         lines.Add($"open Claude sessions: {live.Ids.Count}, certain {live.IsCertain}");
+        foreach (string folder in new[] { "~/.codex/sessions", "%APPDATA%/Cursor/CachedData" })
+            lines.Add($"{folder}: {RunningAiApps.Refusal(AiHome.Current.PathOf(folder), AiHome.Current) ?? "its app is closed"}");
         var claude = apps.FirstOrDefault(a => a.Id == "claude")?.Projects.SelectMany(p => p.Sessions).Select(s => ClaudeSessions.FilesOf(s.Id).FirstOrDefault()).OfType<string>() ?? [];
         lines.AddRange(claude.GroupBy(p => CleanupQueue.Refusal(p) ?? "can be added").Select(g => $"Claude {g.Count()}: {g.Key}"));
         var codex = Directory.Exists(AiHome.Current.PathOf("~/.codex/sessions"))

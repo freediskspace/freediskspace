@@ -197,6 +197,7 @@ public class AiSafetyTests
     {
         using var f = new AiFakeHome();
         const string codex = @"C:\Program Files\WindowsApps\OpenAI.Codex_26.1_x64__2p2nqsd0c76g0\app\Codex.exe", cursor = @"C:\Users\me\AppData\Local\Programs\cursor\Cursor.exe";
+        const string service = @"C:\Program Files\WindowsApps\OpenAI.Codex_26.1_x64__2p2nqsd0c76g0\app\resources\codex-windows-sandbox-service.exe";
         string? answer(string path, params string[]? running) => RunningAiApps.Refusal(f.At(path), f.Home, () => running);
         foreach (string path in new[] { ".codex/sessions", ".codex/sessions/2026/12/01/r.jsonl", "AppData/Roaming/Codex/x", "AppData/Local/Packages/OpenAI.Codex_abc/LocalCache" })
         {
@@ -205,6 +206,9 @@ public class AiSafetyTests
             Assert.NotNull(answer(path, "ChatGPT"));   // Windows gave only its name
             Assert.Null(answer(path, cursor, @"C:\Windows\explorer.exe"));
             Assert.Contains("can’t tell", answer(path, null));
+            // Its service starts with Windows and runs while Codex is closed; with the app open it's still open.
+            Assert.Null(answer(path, service));
+            Assert.Equal("Codex is open. Quit it first.", answer(path, service, codex));
         }
         foreach (string path in new[] { ".cursor/extensions", "AppData/Roaming/Cursor/CachedData", ".CURSOR/projects" })
         {
