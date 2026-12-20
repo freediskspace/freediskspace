@@ -1164,7 +1164,62 @@ session file. `ReadOnlyDatabase` is the only file that uses SQLite: read-only,
 never a copy, and it skips a database it could only open by creating files
 beside it. Codex needs it because older sessions are compressed. An unknown
 format shows folder sizes and no session list. Titles stay in memory: they are
-never saved, exported or logged, and "Hide titles" covers them on screen. The
-page only shows; cleanup comes later (#79). 0.5 s for 426 sessions on one Mac,
+never saved, exported or logged, and "Hide titles" covers them on screen. Only
+a Claude session can be cleaned up from it (next entry). 0.5 s for 426 sessions on one Mac,
 0.33 s for 5,000 small ones (release build). `scripts/check-ai-apps.sh` runs
 the readers on your own Mac and prints counts only.
+
+### A Claude session moves as one thing, never while open (2026-12-20)
+
+`CleanupQueue.stageGroup` holds several paths that move together and come back
+together (#79). All parts are checked before the first one moves; if one then
+fails, the others go back with `moveItem`, and any that can't stay in the Put
+Back record. `ClaudeSessions.files` looks parts up on disk at that moment, not
+in the scan; memory and worktrees are never among them. It is still the same
+queue and the Trash: no second deletion path.
+
+`ClaudeSessions.refusal` is part of the queue's own check, so it also covers a
+session file added from Biggest Files, and it runs again right before each move
+(#65). It reads the process number, start time and session id from
+`~/.claude/sessions/*.json` and nothing else (connection keys sit beside them).
+A reused process number doesn't count as open; "can't tell" does, and so does a
+session file changed in the last two minutes.
+
+The Put Back record is now written after every single move, History adopts a
+record left by a crash, quitting waits for a move to finish, only the items in
+the confirm sheet move, and pages rescan afterwards (most of #36). Codex
+sessions can't be added: Codex keeps its own index, which a moved file would
+leave wrong (#81).
+
+### Codex and Cursor, tested on a real Mac (2026-12-20)
+
+Nothing in `~/.codex`, `~/.cursor` or their Application Support folders moves
+while the app runs (`RunningAIApps`): neither app says which chat is open.
+Programs are matched by path, because Codex now ships inside ChatGPT.app and
+macOS has its own CursorUIViewService. Sessions Codex starts by itself
+(automatic reviews, helpers) go under the chat that started them, or under
+"Automatic reviews and helpers" when an old compressed one no longer says
+which; 52 of 279 files on one Mac.
+
+One throwaway Codex session (CLI 0.179.0-alpha) was moved to the Trash and put
+back: Codex said "no rollout found" in between, kept its database row, and
+resumed it afterwards. `codex delete --force <id>` removes file and row for
+good. So moving one to the Trash can work, but it is not offered on the AI apps
+page yet.
+
+### A Codex chat that a fork needs stays (2026-12-20)
+
+A forked chat's file holds only its new messages; its first line names the chat
+it came from (`history_base`). Tested with throwaways (CLI 0.179.0-alpha): with
+the parent in the Trash neither the fork nor a fork of the fork opens ("missing
+source rollout"), and Put Back repairs both. Trashing the last fork is safe, and
+so is `codex archive`. `codex delete` fails on a chat that has forks.
+
+`CodexSessions.refusal` is part of the queue's own check, so it covers every
+page and runs again right before each move (#81). It reads the first line of
+every chat file that would stay behind. A folder may go when nothing outside it
+needs a chat inside it. Codex's databases don't record the link, and macOS can't
+read the older files Codex compresses (zstd), so such a file counts as "can't
+tell" and that is a no, unless its id says it was started more than a day before
+the chat being moved. On one Mac 45 of 279 files could be added and 234 were
+"can't tell", 231 of them compressed. The message points to Codex's own delete.

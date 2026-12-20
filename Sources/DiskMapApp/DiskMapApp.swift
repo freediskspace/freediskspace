@@ -41,6 +41,17 @@ struct DiskMapApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Quitting while things move to the Trash waits for the move to finish.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard ScanModel.shared.commitProgress != nil else { return .terminateNow }
+        ScanModel.shared.showToast("Still moving — freedisk.space quits when it’s done")
+        Task { @MainActor in
+            while ScanModel.shared.commitProgress != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         AppAppearance.current.apply()

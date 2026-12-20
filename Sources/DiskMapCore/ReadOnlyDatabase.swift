@@ -5,7 +5,8 @@ import SQLite3
 ///
 /// Only the SQLite that ships with macOS. It is opened read-only, every
 /// statement must be one SQLite itself calls read-only, and nothing is copied
-/// and no `-wal` or `-shm` file is created beside it. Busy, locked, damaged or
+/// and no `-wal` or `-shm` file is created beside it. (Reading can refresh the
+/// date of an existing `-shm`, SQLite's lock page; its data never changes.) Busy, locked, damaged or
 /// an unexpected layout all mean "unknown": the caller shows the file's size.
 final class ReadOnlyDatabase {
     private var handle: OpaquePointer?

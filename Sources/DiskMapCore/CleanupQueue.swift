@@ -43,6 +43,46 @@ public actor CleanupQueue {
         /// Where the item really was when it was added, with links above it
         /// resolved. A commit refuses it if that has changed since.
         var realPath: String
+        /// Set when this path is one part of something that moves as a whole.
+        public internal(set) var group: Group? = nil
+    }
+
+    /// Several paths that move together and come back together, such as one
+    /// Claude session (issue #79). The list shows it as one entry.
+    public struct Group: Sendable, Equatable, Identifiable {
+        public let id: UUID
+        /// The user's own words: for the screen only, never saved or logged.
+        public let title: String?
+        /// What History keeps: "Claude session 1a2b3c4d".
+        public let name: String
+        /// What the user should know before it moves.
+        public let note: String
+
+        public init(id: UUID = UUID(), title: String?, name: String, note: String) {
+            self.id = id
+            self.title = title
+            self.name = name
+            self.note = note
+        }
+    }
+
+    /// One line of the cleanup list: a single item, or a whole group.
+    public struct Entry: Sendable, Identifiable {
+        public let items: [StagedItem]
+        public var group: Group? { items.first?.group }
+        public var id: UUID { group?.id ?? items[0].id }
+    }
+
+    /// Staged items as the user sees them, in the order they were added.
+    public static func entries(_ items: [StagedItem]) -> [Entry] {
+        var order: [UUID] = []
+        var members: [UUID: [StagedItem]] = [:]
+        for item in items {
+            let key = item.group?.id ?? item.id
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(item)
+        }
+        return order.compactMap { members[$0].map(Entry.init(items:)) }
     }
 
     /// A move-to-Trash error as one sentence a person can act on.
@@ -224,14 +264,16 @@ public actor CleanupQueue {
     }
 
     /// The never-stage list, then the classifier on the path as given and on
-    /// the real one.
+    /// the real one, then whether a running AI app is using it, then whether
+    /// another Codex chat needs it.
     static func refusal(for path: String, home: String) -> String? {
         if let reason = NeverStage.refusal(for: path, places: neverStage, home: home) { return reason }
         for spelling in Set([path, NeverStage.realPath(path)]) {
             let preflight = CleanupPreflight.evaluate(url: URL(fileURLWithPath: spelling))
             if !preflight.allowed { return preflight.assessment.reason }
         }
-        return nil
+        return ClaudeSessions.refusal(for: path, home: home) ?? RunningAIApps.refusal(for: path, home: home)
+            ?? CodexSessions.refusal(for: path, home: home)
     }
 
     /// Called after every scan (and with nil when the tree is gone), so
@@ -249,7 +291,7 @@ public actor CleanupQueue {
     ) async -> Bool {
         // Standardized first: what is checked is exactly what would be moved.
         let standardized = url.standardizedFileURL
-        guard Self.refusal(for: standardized.path, home: home) == nil else { return false }
+        guard !isCommitting, Self.refusal(for: standardized.path, home: home) == nil else { return false }
         guard !items.contains(where: { $0.url.standardizedFileURL == standardized }) else { return false }
 
         let item = StagedItem(
@@ -262,11 +304,42 @@ public actor CleanupQueue {
             isMeasuring: true,
             realPath: NeverStage.realPath(standardized.path)
         )
+        add(item)
+        return true
+    }
+
+    /// Adds every path of `group` or none. Nil when added; otherwise why not,
+    /// as a sentence for the user. A path that no longer exists is left out,
+    /// and one that was already in the list by itself joins the group.
+    public func stageGroup(_ group: Group, paths: [(url: URL, size: Int64)], reason: String) -> String? {
+        if isCommitting { return "Still moving the last cleanup. Try again in a moment." }
+        if items.contains(where: { $0.group?.name == group.name }) { return "Already in the basket" }
+        var parts: [StagedItem] = []
+        for (url, size) in paths {
+            let standardized = url.standardizedFileURL
+            guard Self.isThere(standardized.path) else { continue }
+            if let refused = Self.refusal(for: standardized.path, home: home) { return refused }
+            parts.append(StagedItem(url: standardized, size: size, reason: reason, sharesStorageGroup: nil, groupCopyCount: 1,
+                                    sharing: nil, isMeasuring: true, realPath: NeverStage.realPath(standardized.path), group: group))
+        }
+        guard !parts.isEmpty else { return "It’s no longer there — it was moved or deleted since the scan." }
+        let joining = Set(parts.map(\.url))
+        items.removeAll { $0.group == nil && joining.contains($0.url) }
+        parts.forEach(add)
+        return nil
+    }
+
+    static func isThere(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0
+    }
+
+    private func add(_ item: StagedItem) {
         items.append(item)
         // Measure off the actor and off Swift's cooperative pool, so staging
         // a huge folder returns immediately and never parks a thread.
         let id = item.id
-        let measuredPath = standardized.path
+        let measuredPath = item.url.path
         let context = scanContext
         Task {
             // At most `measurementLimit` walks at once: each is a thread, and
@@ -281,7 +354,6 @@ public actor CleanupQueue {
             }
             self.releaseMeasurementSlot()
         }
-        return true
     }
 
     static let measurementLimit = 8
@@ -333,8 +405,10 @@ public actor CleanupQueue {
         await withCheckedContinuation { measurementWaiters.append($0) }
     }
 
+    /// Takes an item out. Taking out one part takes out its whole group.
     public func unstage(id: UUID) {
-        items.removeAll { $0.id == id }
+        let group = items.first { $0.id == id }?.group?.id ?? id
+        items.removeAll { $0.id == id || $0.group?.id == group }
         resumeWaitersIfSettled()
     }
 
@@ -472,9 +546,17 @@ public actor CleanupQueue {
     /// `commit()` plus what it freed. Folders go first; an item inside a
     /// folder that moved successfully went with it, so it is reported as
     /// moved rather than retried and shown as a failure.
-    public func commitReport(progress: (@Sendable (CommitProgress) -> Void)? = nil) async -> CommitReport {
-        await commitReport(movingToTrash: Self.moveToTrash, progress: progress)
+    ///
+    /// `only` limits it to the items the user confirmed. `moved` is called
+    /// after every single move with everything moved so far, before the next
+    /// one starts: saving it there means quitting or a crash halfway can't
+    /// lose the way back (issue #36).
+    public func commitReport(only: Set<UUID>? = nil, moved: (@Sendable ([CleanupRecord.Item]) -> Void)? = nil,
+                             progress: (@Sendable (CommitProgress) -> Void)? = nil) async -> CommitReport {
+        await commitReport(movingToTrash: Self.moveToTrash, only: only, moved: moved, progress: progress)
     }
+
+    private var isCommitting = false
 
     /// What a commit is doing, for a progress bar (MAC-FIXES-FROM-WINDOWS §2.3).
     public enum CommitProgress: Sendable, Equatable {
@@ -496,10 +578,16 @@ public actor CleanupQueue {
     /// `commitReport()`, whose mover is `moveToTrash` — never pass a deleting
     /// function here.
     func commitReport(movingToTrash move: (URL) throws -> URL?,
+                      movingBack: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) },
+                      only: Set<UUID>? = nil,
+                      moved report: (@Sendable ([CleanupRecord.Item]) -> Void)? = nil,
                       progress: (@Sendable (CommitProgress) -> Void)? = nil) async -> CommitReport {
         // The receipt must be computed from real measurements, and a moved
         // item can no longer be measured — so finish measuring first, and
         // say so while it happens.
+        guard !isCommitting else { return CommitReport(entries: [], freedWhenTrashEmptied: 0, isLowerBound: false) }
+        isCommitting = true
+        defer { isCommitting = false }
         let total = items.count
         if let progress {
             while items.contains(where: \.isMeasuring) {
@@ -509,7 +597,7 @@ public actor CleanupQueue {
             progress(.verifying(done: total, total: total))
         }
         await waitForMeasurements()
-        let ordered = items.sorted {
+        let ordered = items.filter { only?.contains($0.id) ?? true }.sorted {
             $0.url.pathComponents.count == $1.url.pathComponents.count
                 ? $0.url.path < $1.url.path
                 : $0.url.pathComponents.count < $1.url.pathComponents.count
@@ -529,23 +617,94 @@ public actor CleanupQueue {
             return false
         }
         var outcomes: [(item: StagedItem, error: Error?, withFolder: Bool, trashed: URL?)] = []
+        /// What is in the Trash now, for the Put Back record.
+        var inTrash: [CleanupRecord.Item] = []
+        func noteMoved(_ item: StagedItem, _ trashed: URL?) {
+            guard let trashed else { return }
+            inTrash.append(.init(originalPath: item.url.path, trashedPath: trashed.path, bytes: item.size, group: item.group?.name))
+            report?(inTrash)
+        }
+        /// Checked again now: the folder above may have been swapped for a
+        /// link, protected files may have appeared, or a session may have been
+        /// opened since the item was added (issues #27 and #65).
+        func check(_ item: StagedItem) throws {
+            let path = item.url.path
+            if let reason = Self.refusal(for: path, home: home) { throw CleanupRefusal(reason: reason) }
+            guard item.realPath == NeverStage.realPath(path) else {
+                throw CleanupRefusal(reason: "The folder it’s in now points somewhere else. Remove it from the list and add it again if you’re sure.")
+            }
+        }
+        func markMoved(_ path: String) { moved.insert(path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path) }
+
+        /// All parts or none: when one can't move, the ones that did go back.
+        func moveGroup(_ parts: [StagedItem]) {
+            let waiting = parts.filter { !insideMovedFolder($0.url.path) && Self.isThere($0.url.path) }
+            var done: [(item: StagedItem, trashed: URL?)] = []
+            var failure: (item: StagedItem, error: Error)?
+            do {
+                guard !waiting.isEmpty || parts.contains(where: { insideMovedFolder($0.url.path) }) else {
+                    throw CleanupRefusal(reason: "It’s no longer there — it was moved or deleted since the scan.")
+                }
+                // Every part is checked before the first one moves.
+                for item in waiting { failure = (item, CleanupRefusal(reason: "")); try check(item) }
+                for item in waiting {
+                    failure = (item, CleanupRefusal(reason: ""))
+                    let trashed = try move(item.url)
+                    done.append((item, trashed))
+                    noteMoved(item, trashed)
+                }
+                failure = nil
+            } catch {
+                failure = (failure?.item ?? parts[0], error)
+            }
+            guard let failure else {
+                for part in parts {
+                    let trashed = done.first { $0.item.id == part.id }
+                    if trashed != nil { markMoved(part.url.path) }
+                    // Gone already, or it went with its folder: nothing left to do.
+                    outcomes.append((part, nil, trashed == nil, trashed?.trashed))
+                }
+                return
+            }
+            var stuck: [UUID: URL] = [:]
+            for (item, trashed) in done.reversed() {
+                guard let trashed else { continue }
+                do {
+                    try movingBack(trashed, item.url)
+                    inTrash.removeAll { $0.trashedPath == trashed.path }
+                } catch { stuck[item.id] = trashed }
+            }
+            if !done.isEmpty { report?(inTrash) }
+            let why = Self.plainReason(failure.error)
+            let reason = failure.error is CleanupRefusal ? why
+                : "“\(failure.item.url.lastPathComponent)” couldn’t be moved, so " + (stuck.isEmpty ? "nothing was. " : "only part of it was. ") + why
+            for part in parts {
+                if let trashed = stuck[part.id] {
+                    markMoved(part.url.path)
+                    outcomes.append((part, nil, false, trashed))
+                } else {
+                    outcomes.append((part, CleanupRefusal(reason: reason), false, nil))
+                }
+            }
+        }
+
+        var groupsDone = Set<UUID>()
         for item in ordered {
             defer { progress?(.moving(done: outcomes.count, total: ordered.count)) }
+            if let group = item.group {
+                if groupsDone.insert(group.id).inserted { moveGroup(ordered.filter { $0.group?.id == group.id }) }
+                continue
+            }
             let path = item.url.path
             if insideMovedFolder(path) {
                 outcomes.append((item, nil, true, nil))
                 continue
             }
             do {
-                // Checked again now: the folder above may have been swapped
-                // for a link, or protected files may have appeared, since the
-                // item was added (issue #27).
-                if let reason = Self.refusal(for: path, home: home) { throw CleanupRefusal(reason: reason) }
-                guard item.realPath == NeverStage.realPath(path) else {
-                    throw CleanupRefusal(reason: "The folder it’s in now points somewhere else. Remove it from the list and add it again if you’re sure.")
-                }
+                try check(item)
                 let trashed = try move(item.url)
-                moved.insert(path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path)
+                markMoved(path)
+                noteMoved(item, trashed)
                 outcomes.append((item, nil, false, trashed))
             } catch {
                 outcomes.append((item, error, false, nil))
@@ -568,7 +727,9 @@ public actor CleanupQueue {
         // for the user to retry (e.g. after granting Full Disk Access).
         var failures: [UUID: String] = [:]
         for outcome in outcomes { if let error = outcome.error { failures[outcome.item.id] = Self.plainReason(error) } }
+        let handled = Set(outcomes.map(\.item.id))
         items = items.compactMap { item in
+            guard handled.contains(item.id) else { return item }
             guard let reason = failures[item.id] else { return nil }
             var kept = item
             kept.lastFailure = reason

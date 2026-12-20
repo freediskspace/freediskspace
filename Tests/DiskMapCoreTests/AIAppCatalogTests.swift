@@ -193,6 +193,29 @@ struct AIAppCatalogTests {
         #expect(codex.projects.first?.sessions.first?.helperCount == 1)
     }
 
+    /// Reviews Codex runs by itself are not the user's sessions. Newer files
+    /// name the chat they belong to; older compressed ones don't.
+    @Test func automaticCodexReviewsAreNotListedAsSessions() async throws {
+        let f = try FakeHome()
+        try f.folder("code/kite")
+        try f.put(".codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-\(Self.a).jsonl.zst", pad: 9_000)
+        try f.put(".codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-\(Self.b).jsonl.zst", pad: 9_000)
+        try f.put(".codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-\(Self.c).jsonl",
+                  ["{\"type\":\"session_meta\",\"payload\":{\"id\":\"\(Self.c)\",\"cwd\":\"\(f.home)/code/kite\",\"parent_thread_id\":\"\(Self.a)\",\"source\":{\"subagent\":{\"other\":\"guardian\"}}}}"])
+        _ = sql(f.home + "/.codex/state_5.sqlite", """
+            CREATE TABLE threads(id, cwd, title, name, source);
+            INSERT INTO threads VALUES('\(Self.a)', '\(f.home)/code/kite', 'Fly a kite', NULL, 'vscode');
+            INSERT INTO threads VALUES('\(Self.b)', '\(f.home)/code/kite', 'Check this command', NULL, '{"subagent":{"other":"guardian"}}');
+            """)
+        let codex = try await f.app("codex")
+        let kite = try #require(codex.projects.first)
+        #expect(kite.sessions.map(\.title) == ["Fly a kite"])
+        #expect(kite.sessions.first?.helperCount == 1)
+        #expect(kite.parts.map(\.name) == ["Automatic reviews and helpers"])
+        let index = kite.bytes
+        #expect(index >= 18_000, "still counted")
+    }
+
     @Test func readingADatabaseChangesNothing() throws {
         let f = try FakeHome()
         let path = f.home + "/a.sqlite"
@@ -350,6 +373,9 @@ struct AIAppCatalogTests {
         let start = Date()
         let apps = AIAppCatalog.build(tree: tree, root: root, totals: tree.rollUpSizes())
         print(String(format: "AI apps grouped in %.2f s", Date().timeIntervalSince(start)))
+        let live = ClaudeSessions.live()
+        print("AI apps: \(live.ids.count) Claude sessions open now, certain: \(live.isCertain), "
+              + "\(live.ids.filter { id in ClaudeSessions.files(of: id).allSatisfy { CleanupQueue.refusal(for: URL(fileURLWithPath: $0)) != nil } }.count) of them refused by the cleanup list")
         for app in apps {
             let sessions = app.projects.flatMap(\.sessions)
             print("\(app.name): \(app.bytes / 1_000_000) MB, \(sessions.count) sessions, \(sessions.filter { $0.title != nil }.count) titled, "

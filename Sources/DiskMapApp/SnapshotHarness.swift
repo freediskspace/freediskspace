@@ -166,6 +166,13 @@ enum SnapshotHarness {
             })
             await model.refreshQueue()
         }
+        // `--stage-sessions 2`: the biggest Claude sessions of this tree, for
+        // the basket with a session in it (demo homes only: nothing moves).
+        if let count = value(after: "--stage-sessions").flatMap(Int.init) {
+            await model.ensureCatalog(.aiApps)
+            let projects = model.cachedAIApps.first { $0.id == "claude" }?.projects ?? []
+            for session in projects.flatMap(\.sessions).sorted(by: { $0.bytes > $1.bytes }).prefix(count) { await model.stageSession(session) }
+        }
         // `--snapshot-store <dir> --seed-history 7`: write weekly fixture scans
         // of this tree into <dir> (never the real snapshot folder), so What
         // changed renders a history. Sizes vary by area, as real use does.
