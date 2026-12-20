@@ -98,60 +98,117 @@ public static class AiAppsMap
         DmRect Rect, double Header, IReadOnlyList<Tile> Tiles);
 
     public const string SmallProjects = "small-projects";
-    private const double MinGroupWidth = 96, MinGroupHeight = 64, MinTileWidth = 66, MinTileHeight = 34;
+    /// <summary>The least a block may be, so its name can be read and it can be clicked.</summary>
+    internal const double MinGroupWidth = 120, MinGroupHeight = 64, MinTileWidth = 66, MinTileHeight = 34;
     private const double GroupGap = 10, TileGap = 3, HeaderHeight = 20;
 
-    /// <param name="focus">Only this group, over the whole area.</param>
+    private readonly record struct Project(string Id, long Bytes, List<AiChat> Chats);
+
+    /// <param name="focus">Only this group, over the whole area. Everything when it isn't there any more.</param>
     public static List<Group> Layout(IEnumerable<AiChat> chats, double width, double height, string? focus = null)
     {
-        var projects = chats.Where(c => c.Session.Bytes > 0).GroupBy(c => c.GroupId)
-            .Select(g => (Id: g.Key, Bytes: g.Sum(c => c.Session.Bytes), Chats: g.ToList()))
+        var all = chats.Where(c => c.Session.Bytes > 0).GroupBy(c => c.GroupId)
+            .Select(g => new Project(g.Key, g.Sum(c => c.Session.Bytes), g.ToList()))
             .OrderByDescending(p => p.Bytes).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
-        if (projects.Count == 0 || width <= 0 || height <= 0) return [];
+        if (all.Count == 0 || !(width > 0) || !(height > 0)) return [];
 
-        // Projects too small for a block of their own share one.
-        double total = projects.Sum(p => p.Bytes), area = width * height;
-        const double least = MinGroupWidth * MinGroupHeight;
-        int kept = projects.TakeWhile(p => p.Bytes / total * area >= least).Count();
-        if (projects.Count - kept > 1)
+        var (kept, rects) = Fit(all.Select(p => p.Bytes).ToList(), new DmRect(0, 0, width, height), GroupGap, MinGroupWidth, MinGroupHeight);
+        var small = all[kept..];
+        List<Project> shown = small.Count == 0 ? all
+            : [.. all[..kept], new Project(SmallProjects, small.Sum(p => p.Bytes), small.SelectMany(p => p.Chats).ToList())];
+        if (focus is not null)
         {
-            var small = projects[kept..];
-            projects = [.. projects[..kept], (SmallProjects, small.Sum(p => p.Bytes), small.SelectMany(p => p.Chats).ToList())];
+            // A project folded on the whole map is found under its own id too.
+            var only = shown.Concat(all).Where(p => p.Id == focus).Take(1).ToList();
+            if (only.Count > 0) (shown, rects) = (only, [new DmRect(0, 0, width, height)]);
         }
-        if (focus is not null) projects = projects.Where(p => p.Id == focus).ToList();
-        if (projects.Count == 0) return [];
-
-        // The shared block never gets less than the smallest a block may be.
-        long floor = (long)Math.Ceiling(projects.Sum(p => p.Bytes) * least / area);
-        var placed = SquarifiedTreemap.Layout(projects.Select((p, i) => (i, Math.Max(p.Bytes, floor))).ToList(),
-            new DmRect(0, 0, width + GroupGap, height + GroupGap));
-        return placed.Select(place =>
+        return shown.Zip(rects, (project, rect) =>
         {
-            var (id, bytes, own) = projects[place.Id];
-            bool folded = id == SmallProjects;
-            var rect = new DmRect(place.Rect.X, place.Rect.Y, Math.Max(0, place.Rect.Width - GroupGap), Math.Max(0, place.Rect.Height - GroupGap));
+            var own = project.Chats;
+            bool folded = project.Id == SmallProjects;
             double header = rect.Height >= HeaderHeight * 2 ? HeaderHeight : 0;
-            return new Group(id, folded ? null : own[0].ProjectName, own[0].AppName, folded ? own.Select(c => c.GroupId).Distinct().Count() : 1,
-                !folded && own[0].FolderGone, bytes, rect, header, Tiles(own, new DmRect(rect.X, rect.Y + header, rect.Width, rect.Height - header)));
-        }).OrderByDescending(g => g.Bytes).ThenBy(g => g.Id, StringComparer.Ordinal).ToList();
+            return new Group(project.Id, folded ? null : own[0].ProjectName, own[0].AppName, folded ? own.Select(c => c.GroupId).Distinct().Count() : 1,
+                !folded && own[0].FolderGone, project.Bytes, rect, header, Tiles(own, new DmRect(rect.X, rect.Y + header, rect.Width, rect.Height - header)));
+        }).ToList();
     }
 
     private static List<Tile> Tiles(List<AiChat> chats, DmRect rect)
     {
         if (rect.Width <= 0 || rect.Height <= 0) return [];
         var sorted = AiAppsSummary.BiggestFirst(chats).ToList();
-        double total = sorted.Sum(c => c.Session.Bytes), area = rect.Width * rect.Height;
-        const double least = MinTileWidth * MinTileHeight;
-        int kept = sorted.TakeWhile(c => c.Session.Bytes / total * area >= least).Count();
-        if (sorted.Count - kept == 1) kept++;   // one left over is shown as itself
-        kept = Math.Max(1, kept);
-        var rest = sorted[kept..];
-        var items = sorted.Take(kept).Select((c, i) => (i, c.Session.Bytes)).ToList();
-        if (rest.Count > 0) items.Add((kept, Math.Max(rest.Sum(c => c.Session.Bytes), (long)Math.Ceiling(total * least / area))));
-        return SquarifiedTreemap.Layout(items, new DmRect(rect.X, rect.Y, rect.Width + TileGap, rect.Height + TileGap))
-            .Select(place => new Tile(place.Id == kept ? rest : [sorted[place.Id]], place.Id == kept,
-                new DmRect(place.Rect.X, place.Rect.Y, Math.Max(0, place.Rect.Width - TileGap), Math.Max(0, place.Rect.Height - TileGap))))
-            .ToList();
+        var (kept, rects) = Fit(sorted.Select(c => c.Session.Bytes).ToList(), rect, TileGap, MinTileWidth, MinTileHeight);
+        return rects.Select((place, i) => new Tile(i == kept ? sorted[kept..] : [sorted[i]], i == kept, place)).ToList();
+    }
+
+    /// <summary>
+    /// Places as many of <paramref name="sizes"/> (biggest first) as fit without any being smaller than
+    /// the least, and the others together as one more at the end. Small ones are drawn a little bigger
+    /// than they are: next to one huge chat their true share is a strip nobody can read. With no room
+    /// even for two, everything is one block (Kept 0).
+    /// </summary>
+    private static (int Kept, List<DmRect> Rects) Fit(List<long> sizes, DmRect rect, double gap, double leastWidth, double leastHeight)
+    {
+        if (sizes.Count == 1) return (1, [rect]);
+        double total = sizes.Sum(s => (double)s), area = rect.Width * rect.Height;
+        // No point in trying more than could fit side by side.
+        int kept = (int)Math.Min(sizes.Count, Math.Max(1, area / (leastWidth * leastHeight)));
+        while (kept >= 1)
+        {
+            var wanted = sizes.Take(kept).Select(s => s / total * area).ToList();
+            if (kept < sizes.Count) wanted.Add(sizes.Skip(kept).Sum(s => (double)s) / total * area);
+            // The small ones may grow, but not at the biggest one's cost: fold more instead.
+            if (Roomy(wanted, rect, gap, leastWidth, leastHeight) is { } rects
+                && (kept == 1 || sizes.Count == 2 || rects[0].Width * rects[0].Height >= wanted[0] * 0.85)) return (kept, rects);
+            kept -= Math.Max(1, kept / 6);
+            if (kept == sizes.Count - 1) kept--;   // one left over is never folded alone
+        }
+        return (0, [rect]);
+    }
+
+    /// <summary>The layout with every block at least the least size, growing the small ones; null when there's no room.</summary>
+    private static List<DmRect>? Roomy(List<double> wanted, DmRect rect, double gap, double leastWidth, double leastHeight)
+    {
+        var full = new DmRect(rect.X, rect.Y, rect.Width + gap, rect.Height + gap);
+        double floor = (leastWidth + gap) * (leastHeight + gap);
+        if (floor * wanted.Count > full.Width * full.Height) return null;   // more than there is room for
+        var areas = wanted.Select(a => Math.Max(a, floor)).ToArray();
+        for (int round = 0; round < 40; round++)
+        {
+            var rects = new DmRect[areas.Length];
+            foreach (var place in SquarifiedTreemap.Layout(areas.Select((a, i) => (i, (long)(a * 1_000))).ToList(), full))
+                rects[place.Id] = new DmRect(place.Rect.X, place.Rect.Y, Math.Max(0, place.Rect.Width - gap), Math.Max(0, place.Rect.Height - gap));
+            bool fits = true;
+            for (int i = 0; i < rects.Length; i++)
+            {
+                double shortBy = Math.Max((leastWidth + gap) / Math.Max(1, rects[i].Width + gap), (leastHeight + gap) / Math.Max(1, rects[i].Height + gap));
+                if (shortBy > 1.0001) { areas[i] *= Math.Min(shortBy, 3) * 1.02; fits = false; }
+            }
+            if (fits) return [.. rects];
+        }
+        return wanted.Count <= 3 ? Strip(wanted, rect, gap, leastWidth, leastHeight) : null;
+    }
+
+    /// <summary>Two or three in one row or column, for a block that is too narrow for them the usual way.</summary>
+    private static List<DmRect>? Strip(List<double> wanted, DmRect rect, double gap, double leastWidth, double leastHeight)
+    {
+        int count = wanted.Count;
+        double total = wanted.Sum();
+        foreach (bool stacked in new[] { rect.Height > rect.Width, rect.Height <= rect.Width })
+        {
+            double length = (stacked ? rect.Height : rect.Width) - gap * (count - 1), shortest = stacked ? leastHeight : leastWidth;
+            double spare = length - shortest * count;
+            if (spare < 0 || (stacked ? rect.Width < leastWidth : rect.Height < leastHeight)) continue;
+            double at = stacked ? rect.Y : rect.X;
+            var rects = new List<DmRect>(count);
+            foreach (double area in wanted)
+            {
+                double own = shortest + spare * (area / total);
+                rects.Add(stacked ? new DmRect(rect.X, at, rect.Width, own) : new DmRect(at, rect.Y, own, rect.Height));
+                at += own + gap;
+            }
+            return rects;
+        }
+        return null;
     }
 
     public enum Direction { Left, Right, Up, Down }

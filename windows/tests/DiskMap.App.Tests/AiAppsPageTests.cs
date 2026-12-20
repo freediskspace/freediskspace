@@ -251,6 +251,14 @@ public class AiAppsPageTests
         Assert.Null(named("webapp · Claude, "));
         press(named("All projects"));
         Assert.NotNull(named("webapp · Claude, "));
+        // Searching while one project is shown looks at all of them.
+        press(named("garden · Claude, "));
+        TextBox search() => Descendants(page).OfType<TextBox>().First(b => AutomationProperties.GetName(b) == "Find a project or title");
+        search().Text = "router";
+        Until(() => named("Move to the new router, ") is not null && named("All projects") is null, "the search to cover every project");
+        Assert.Equal("router", search().Text);
+        search().Text = "";
+        Until(() => named("garden · Claude, ") is not null, "the whole map again");
         press(Find(page, "ai-filter-biggest"));   // off again: nothing is lit
         Assert.DoesNotContain("lit up", AutomationProperties.GetName(named("Water the plants, ")!));
     }

@@ -89,7 +89,53 @@ public class AiAppsMapTests
         var alone = Assert.Single(AiAppsMap.Layout(Many(), 900, 560, groups[0].Id));
         Assert.Equal((900d, 560d), (alone.Rect.Width, alone.Rect.Height));
         Assert.True(alone.Tiles.Count > groups[0].Tiles.Count);   // more of its chats fit
-        Assert.Empty(AiAppsMap.Layout(Many(), 900, 560, "gone"));
+        Assert.Equal(groups.Select(g => g.Id), AiAppsMap.Layout(Many(), 900, 560, "gone").Select(g => g.Id));   // never an empty map
+    }
+
+    /// <summary>One huge chat beside tiny ones, in a small window: the tiny ones were strips a few pixels wide.</summary>
+    [Theory]
+    [InlineData(563, 304)]
+    [InlineData(760, 420)]
+    [InlineData(1_100, 700)]
+    public void NothingIsTooThinToRead(double width, double height)
+    {
+        List<AiAppStorage> apps =
+        [
+            App("claude", "Claude",
+            [
+                Project("garden", [Session("huge", 410_000_000), .. Enumerable.Range(0, 8).Select(i => Session($"g{i}", 4_096))]),
+                .. Enumerable.Range(0, 19).Select(i => Project($"p{i}", [Session($"s{i}", 4_096)])),
+            ]),
+        ];
+        var lopsided = AiChat.All(apps);
+        foreach (var chats in new[] { lopsided, Many() })
+        {
+            string biggest = AiAppsMap.Layout(chats, width, height)[0].Id;
+            foreach (string? focus in new[] { null, biggest, AiAppsMap.SmallProjects })
+                foreach (var group in AiAppsMap.Layout(chats, width, height, focus))
+                {
+                    Assert.True(group.Rect.Width >= 119.9 && group.Rect.Height >= 63.9, group.Rect.ToString());
+                    Assert.True(group.Header > 0);
+                    Assert.All(group.Tiles, t => Assert.True(t.Rect.Width >= 65.9 && t.Rect.Height >= 33.9, t.Rect.ToString()));
+                }
+        }
+        var groups = AiAppsMap.Layout(lopsided, width, height);
+        Assert.Equal("claude/s/huge", groups[0].Tiles[0].Id);
+        Assert.True(groups[0].Rect.Width * groups[0].Rect.Height > width * height * 0.5, "still by far the biggest");
+    }
+
+    /// <summary>Two chats in a narrow block stand above each other: "2 more" in their place says nothing.</summary>
+    [Theory]
+    [InlineData(370, 220, 122, 130)]
+    [InlineData(640, 80, 122, 130)]
+    [InlineData(370, 220, 200, 70)]
+    [InlineData(640, 80, 200, 70)]
+    public void TwoChatsAreBothShown(long big, long small, double width, double height)
+    {
+        var tiles = AiAppsMap.Layout(AiChat.All([App("codex", "Codex", [Project("robot", [Session("a", big), Session("b", small)])])]), width, height)[0].Tiles;
+        Assert.Equal(["codex/s/a", "codex/s/b"], tiles.Select(t => t.Id));
+        Assert.True(tiles[0].Rect.Width * tiles[0].Rect.Height > tiles[1].Rect.Width * tiles[1].Rect.Height);
+        Assert.True(tiles[0].Rect.MaxX <= tiles[1].Rect.MinX || tiles[0].Rect.MaxY <= tiles[1].Rect.MinY);
     }
 
     [Fact]

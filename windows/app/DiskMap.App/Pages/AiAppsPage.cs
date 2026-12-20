@@ -28,6 +28,7 @@ public sealed class AiAppsPage : UserControl
 
     private Rd.WidthClass _class = Rd.WidthClass.Regular;
     private string _query = "";
+    private FrameworkElement? _search;
     private bool _showsList = AppSettings.Load().AiAppsList;
     private AiAppsSummary.Filter? _filter;
     /// <summary>The project shown on its own on the map.</summary>
@@ -46,7 +47,13 @@ public sealed class AiAppsPage : UserControl
         Loaded += (_, _) => { Model.StagedChanged += OnStaged; _live.Start(); LookForOpenChats(); };
         Unloaded += (_, _) => { Model.StagedChanged -= OnStaged; _live.Stop(); _filterDelay.Stop(); };
         _live.Tick += (_, _) => LookForOpenChats();
-        _filterDelay.Tick += (_, _) => { _filterDelay.Stop(); if (Model.AiApps is { } apps) RenderBody(apps); };
+        _filterDelay.Tick += (_, _) =>
+        {
+            _filterDelay.Stop();
+            // Search looks at every project, not only the one shown.
+            if (_focus is not null && _query.Length > 0) { _focus = null; Rebuild(); }
+            else if (Model.AiApps is { } apps) RenderBody(apps);
+        };
         SizeChanged += (_, _) => { if (Rd.ClassFor(WindowWidth) != _class) Rebuild(); };
     }
 
@@ -70,7 +77,7 @@ public sealed class AiAppsPage : UserControl
     {
         _class = Rd.ClassFor(WindowWidth);
         if (Model.Tree is null) { Model.ShowPage("Overview"); return; }   // the first launch lives on Overview
-        bool hadMap = _map?.IsKeyboardFocusWithin == true;
+        bool hadMap = _map?.IsKeyboardFocusWithin == true, hadSearch = _search?.IsKeyboardFocusWithin == true;
         _layout.Children.Clear();
         _layout.ColumnDefinitions.Clear();
         if (Model.AiApps is not { } apps)
@@ -105,7 +112,17 @@ public sealed class AiAppsPage : UserControl
         RenderBody(apps);
         _inspectorHost.Child = _board.Inspector(apps);
         if (hadMap) _map?.FocusSelected();
+        if (hadSearch) Dispatcher.InvokeAsync(() =>
+        {
+            if (TextBoxIn(_search) is not { } box) return;
+            box.Focus();
+            box.CaretIndex = box.Text.Length;
+        }, DispatcherPriority.Loaded);
     }
+
+    private static TextBox? TextBoxIn(DependencyObject? from) =>
+        from is null or TextBox ? from as TextBox
+        : LogicalTreeHelper.GetChildren(from).OfType<DependencyObject>().Select(TextBoxIn).FirstOrDefault(box => box is not null);
 
     /// <summary>The oldest chats start lit, and the biggest of them is selected.</summary>
     private void Start(IReadOnlyList<AiAppStorage> apps, List<AiChat> chats)
@@ -300,9 +317,11 @@ public sealed class AiAppsPage : UserControl
         add(_board.HideTitles());
 
         var dock = new DockPanel();
-        double wanted = _class == Rd.WidthClass.Compact ? 180 : 260;
+        bool compact = _class == Rd.WidthClass.Compact;
+        double wanted = compact ? 180 : 260;
         var field = DeveloperBoardPage.SearchField("Find a project or title", wanted, _query, q => { _query = q; _filterDelay.Stop(); _filterDelay.Start(); });
         field.HorizontalAlignment = HorizontalAlignment.Right;
+        _search = field;
         // A narrow window: the field gives way, never the switch.
         var room = new Grid { Margin = new Thickness(8, 0, 0, 0), Children = { field } };
         room.SizeChanged += (_, e) => field.Width = Math.Clamp(e.NewSize.Width, 60, wanted);
@@ -310,12 +329,17 @@ public sealed class AiAppsPage : UserControl
         dock.Children.Add(left);
         if (list && _filter is { } on)
         {
-            // The list leaves the others out, so it says so.
-            var note = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            // The list leaves the others out, so it says so. On its own line in a small window.
+            var note = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0) };
             note.Children.Add(Rd.Text($"{AiAppsSummary.Matches(on, chats).Count} of {AiAppRow.Count(chats.Count, "chat")}", 12, null, "RdInk3"));
             var all = Rd.Link("Show all", () => { _filter = null; Rebuild(); }, 12);
             all.Margin = new Thickness(8, 0, 0, 0);
             note.Children.Add(all);
+            if (compact)
+            {
+                dock.Children.Add(room);
+                return new StackPanel { Children = { dock, note } };
+            }
             DockPanel.SetDock(note, Dock.Left);
             dock.Children.Add(note);
         }
