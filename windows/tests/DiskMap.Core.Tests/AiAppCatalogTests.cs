@@ -331,4 +331,37 @@ public class AiAppCatalogTests
             foreach (var part in w.Parts.Where(p => m.Parts.Any(q => q.Name == p.Name)))
                 Assert.Contains(m.Parts, q => q.Name == part.Name && q.Advice == part.Advice && q.Joins == part.Joins);
     }
+
+    /// <summary>
+    /// The readers on your own PC, printing counts only, never a title, name or path (Mac:
+    /// scripts/check-ai-apps.sh). Run it when Claude, Codex or Cursor has had a big update:
+    /// FREEDISK_AI_CHECK=&lt;file&gt; and <c>dotnet test --filter CountsOnThisPc</c>.
+    /// </summary>
+    [Fact]
+    public async Task CountsOnThisPc()
+    {
+        if (Environment.GetEnvironmentVariable("FREEDISK_AI_CHECK") is not { Length: > 0 } output) return;
+        string home = AiHome.Current.Home;
+        var scan = await new DiskMap.Core.Scan.ScanEngine().ScanAsync(home, null, CancellationToken.None, false);
+        var totals = scan.Tree.RollUpSizes();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var apps = AiAppCatalog.Build(scan.Tree, home, totals);
+        var lines = new List<string> { $"grouped in {watch.ElapsedMilliseconds} ms from {scan.Tree.Count:N0} items" };
+        foreach (var app in apps)
+        {
+            var sessions = app.Projects.SelectMany(p => p.Sessions).ToList();
+            lines.Add($"{app.Name}: {app.Bytes / 1_000_000} MB, {sessions.Count} sessions, {sessions.Count(s => s.Title is not null)} titled, {app.Projects.Count} projects"
+                + $" ({app.Projects.Count(p => p.Place == AiProjectPlace.Missing)} gone, {app.Projects.Count(p => p.Path is null)} not known), recognised {!app.SessionsNotRecognised}, {app.OutsideScan.Count} folders outside");
+            lines.AddRange(app.Shared.Concat(app.Projects.SelectMany(p => p.Parts)).GroupBy(p => p.Name).OrderByDescending(g => g.Sum(p => p.Bytes))
+                .Select(g => $"   {g.Key}: {g.Sum(p => p.Bytes) / 1_000_000} MB, {g.First().Advice}"));
+        }
+        var live = ClaudeSessions.WhatIsOpen();
+        lines.Add($"open Claude sessions: {live.Ids.Count}, certain {live.IsCertain}");
+        var claude = apps.FirstOrDefault(a => a.Id == "claude")?.Projects.SelectMany(p => p.Sessions).Select(s => ClaudeSessions.FilesOf(s.Id).FirstOrDefault()).OfType<string>() ?? [];
+        lines.AddRange(claude.GroupBy(p => CleanupQueue.Refusal(p) ?? "can be added").Select(g => $"Claude {g.Count()}: {g.Key}"));
+        var codex = Directory.Exists(AiHome.Current.PathOf("~/.codex/sessions"))
+            ? Directory.EnumerateFiles(AiHome.Current.PathOf("~/.codex/sessions"), "rollout-*", SearchOption.AllDirectories) : [];
+        lines.AddRange(codex.GroupBy(p => CodexSessions.Refusal(p, AiHome.Current) ?? "can be added").Select(g => $"Codex {g.Count()}: {g.Key}"));
+        File.WriteAllLines(output, lines);
+    }
 }

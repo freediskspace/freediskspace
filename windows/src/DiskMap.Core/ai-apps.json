@@ -169,7 +169,8 @@
     "~/.cache/codex-runtimes",
     "%TEMP%/codex-*",
     "%LOCALAPPDATA%/OpenAI/Codex",
-    "%LOCALAPPDATA%/Packages/OpenAI.Codex_*"
+    "%LOCALAPPDATA%/Packages/OpenAI.Codex_*",
+    "%LOCALAPPDATA%/Packages/OpenAI.CodexPrimaryRuntime*"
    ],
    "parts": [
     {
@@ -216,6 +217,12 @@
     },
     {
      "pattern": "~/.cache/codex-runtimes",
+     "name": "Runtimes",
+     "advice": "review",
+     "lose": "Codex downloads Python and Node for itself again."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/Packages/OpenAI.CodexPrimaryRuntime*",
      "name": "Runtimes",
      "advice": "review",
      "lose": "Codex downloads Python and Node for itself again."

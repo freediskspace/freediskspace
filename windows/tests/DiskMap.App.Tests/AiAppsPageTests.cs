@@ -147,6 +147,8 @@ public class AiAppsPageTests
 
     private static void Render(string home, string output)
     {
+        // What Application.Run does in the app: awaits come back to this thread.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         var model = ScanModel.Shared;
@@ -160,6 +162,7 @@ public class AiAppsPageTests
             Environment.SetEnvironmentVariable("DISKMAP_AI_STATE", open ? "open" : null);
             var page = new DeveloperBoardPage();
             var window = Show(page, size);
+            _texts = () => Descendants(page).OfType<TextBlock>().Select(t => t.Text).Take(30);
             Until(() => Find(page, "ai-apps-list") is not null, "the list");
             Settle();
             Save(page, Path.Combine(output, name + ".png"));
@@ -224,10 +227,12 @@ public class AiAppsPageTests
 
     private static void Settle() { for (int i = 0; i < 40; i++) Pump(); }
 
+    private static Func<IEnumerable<string>> _texts = () => [];
+
     private static void Until(Func<bool> done, string what)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!done()) { Assert.True(DateTime.UtcNow < deadline, "waited too long for " + what); Pump(); }
+        while (!done()) { Assert.True(DateTime.UtcNow < deadline, "waited too long for " + what + "; on screen: " + string.Join(" | ", _texts())); Pump(); }
     }
 
     private static void Wait(Task task)
