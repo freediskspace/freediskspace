@@ -402,8 +402,11 @@ public sealed class CleanupQueue
         add("Claude", "~/.claude", "memory", "projects/*/memory", "agent-memory", "CLAUDE.md");
         add("Claude", "~/.claude", "settings and sign-in", ".claude.json", ".credentials.json", "settings*.json");
         add("Claude", "~/.claude", "running sessions and jobs", "sessions", "jobs", "daemon");
-        // The desktop app's data folder: newer installs, older ones, the Store package.
-        foreach (string data in new[] { "%LOCALAPPDATA%/Claude-Data", "%APPDATA%/Claude", "%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude" })
+        // The desktop app's data folder. Where newer installs keep it, Claude's own note beside it
+        // says to move or delete nothing inside (checked on a PC, 2026-12-20), so all of it stays.
+        add("Claude", "%LOCALAPPDATA%", "settings, sign-in and Cowork files", "Claude-Data");
+        // Older installs, and the Store package.
+        foreach (string data in new[] { "%APPDATA%/Claude", "%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude" })
         {
             add("Claude", data, "settings and sign-in", "config.json", "claude_desktop_config.json", "Cookies", "Network/Cookies", "Local State", ".audit-key",
                 "cli-session-handles.key", "buddy-tokens.json");

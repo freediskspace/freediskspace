@@ -101,6 +101,25 @@ public class AiAppCatalogTests
         Assert.Superset(new HashSet<string> { "Virtual machine", "Caches", "Session list", "App data" }, claude.Shared.Select(p => p.Name).ToHashSet());
     }
 
+    /// <summary>The layout found on a real PC: one folder per package inside Claude-Data, with a note beside it.</summary>
+    [Fact]
+    public void TheNewerDataFolderIsReadByItsParts()
+    {
+        using var f = new AiFakeHome();
+        const string data = "AppData/Local/Claude-Data/claude_abc";
+        f.Put("AppData/Local/Claude-Data/README.txt", "note");
+        f.Lines(data + "/vm_bundles/claudevm.bundle/rootfs.vhdx.deltabase.tmp", 90_000);
+        f.Lines(data + "/claude-code/2.1.1/claude.exe", 20_000);
+        f.Lines(data + "/Code Cache/c", 9_000);
+        f.Lines(data + "/logs/main.log", 9_000);
+        f.Put(data + "/claude-code-sessions/o/p/local_1.json", Json(new { cliSessionId = A, title = "Build a shed", cwd = f.Folder("p") }));
+        f.Lines($".claude/projects/-p/{A}.jsonl", 0, User(A, f.At("p"), "hi"));
+        var claude = f.App("claude");
+        Assert.Equal("Build a shed", claude.Projects.Single().Sessions.Single().Title);
+        Assert.Superset(new HashSet<string> { "Virtual machine", "App versions", "Caches", "Logs", "Session list" }, claude.Shared.Select(p => p.Name).ToHashSet());
+        Assert.InRange(claude.Shared.SingleOrDefault(p => p.Name == "Other files")?.Bytes ?? 0, 0, 100);
+    }
+
     [Fact]
     public void AnUnknownFormatShowsSizesAndNoSessions()
     {

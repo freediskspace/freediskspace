@@ -147,6 +147,7 @@ public class AiAppsPageTests
         // Startup first, before App.xaml names a first window: none opens, and an administrator's
         // startup drops every DISKMAP_ switch, so ours are set after it.
         Settle();
+        app.Resources = new ResourceDictionary();   // startup's colours; App.xaml brings its own
         app.InitializeComponent();
         Environment.SetEnvironmentVariable("DISKMAP_HOME", home);
         Environment.SetEnvironmentVariable("DISKMAP_STATE_DIR", Path.Combine(output, "state"));

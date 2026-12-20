@@ -1,12 +1,13 @@
 {
- "_comment": "Where AI apps keep their data on Windows (issue #95; Mac: Sources/DiskMapCore/ai-apps.json, same apps, names and words). Patterns start at '~/' (the profile), '%APPDATA%/', '%LOCALAPPDATA%/', '%TEMP%/' or, for an app whose data folder moved between versions, '{data}/', which means each folder in its 'data'. '*' matches part of one name. 'roots' are every place the app writes; 'parts' name what is inside them, first match wins, anything unnamed is 'Other files'. Parts with the same name are added up. 'joins' means the folder holds one entry per session id, which is counted with that session. 'advice' is fine, review, warn or never; 'lose' says what removing it costs. The files that may never be moved are in CleanupQueue.cs, not here. UNVERIFIED: the paths come from vendor docs and bug reports; add 'verified' with a date once checked on a real PC (issue #94).",
+ "_comment": "Where AI apps keep their data on Windows (issue #95; Mac: Sources/DiskMapCore/ai-apps.json, same apps, names and words). Patterns start at '~/' (the profile), '%APPDATA%/', '%LOCALAPPDATA%/', '%TEMP%/' or, for an app whose data folder moved between versions, '{data}/', which means each folder in its 'data'. '*' matches part of one name. 'roots' are every place the app writes; 'parts' name what is inside them, first match wins, anything unnamed is 'Other files'. Parts with the same name are added up. 'joins' means the folder holds one entry per session id, which is counted with that session. 'advice' is fine, review, warn or never; 'lose' says what removing it costs. The files that may never be moved are in CleanupQueue.cs, not here. 'verified' is when the layout was last checked on a real PC.",
  "apps": [
   {
    "id": "claude",
    "name": "Claude",
    "reader": "claudeCode",
+   "verified": "2026-12-20",
    "data": [
-    "%LOCALAPPDATA%/Claude-Data",
+    "%LOCALAPPDATA%/Claude-Data/claude*",
     "%APPDATA%/Claude",
     "%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude"
    ],
@@ -14,6 +15,7 @@
     "~/.claude",
     "~/.claude.json",
     "{data}",
+    "%LOCALAPPDATA%/Claude-Data",
     "%LOCALAPPDATA%/claude-cli-nodejs",
     "~/.local/share/claude",
     "%TEMP%/claude*",
@@ -24,13 +26,13 @@
      "pattern": "{data}/vm_bundles",
      "name": "Virtual machine",
      "advice": "review",
-     "lose": "Claude downloads it again at full size if you use it. Files kept inside the machine are lost."
+     "lose": "Claude downloads it again at full size if you use it. Files kept inside the machine are lost. In Claude, Settings › This computer › System › Storage frees it safely."
     },
     {
      "pattern": "{data}/claude-code-vm",
      "name": "Virtual machine",
      "advice": "review",
-     "lose": "Claude downloads it again if you use it."
+     "lose": "Claude downloads it again if you use it. In Claude, Settings › This computer › System › Storage frees it safely."
     },
     {
      "pattern": "{data}/scratch-workspaces",
@@ -163,6 +165,7 @@
    "id": "codex",
    "name": "Codex",
    "reader": "codex",
+   "verified": "2026-12-20",
    "roots": [
     "~/.codex",
     "%APPDATA%/Codex",
@@ -283,6 +286,7 @@
    "formerNames": [
     "Grok Build"
    ],
+   "verified": "2026-12-20",
    "roots": [
     "~/.cursor",
     "%APPDATA%/Cursor",
