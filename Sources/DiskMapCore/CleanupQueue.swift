@@ -264,7 +264,8 @@ public actor CleanupQueue {
     }
 
     /// The never-stage list, then the classifier on the path as given and on
-    /// the real one, then whether a running AI app is using it.
+    /// the real one, then whether a running AI app is using it, then whether
+    /// another Codex chat needs it.
     static func refusal(for path: String, home: String) -> String? {
         if let reason = NeverStage.refusal(for: path, places: neverStage, home: home) { return reason }
         for spelling in Set([path, NeverStage.realPath(path)]) {
@@ -272,6 +273,7 @@ public actor CleanupQueue {
             if !preflight.allowed { return preflight.assessment.reason }
         }
         return ClaudeSessions.refusal(for: path, home: home) ?? RunningAIApps.refusal(for: path, home: home)
+            ?? CodexSessions.refusal(for: path, home: home)
     }
 
     /// Called after every scan (and with nil when the tree is gone), so

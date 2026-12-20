@@ -294,10 +294,7 @@ struct CodexSessionReader {
     private func collect(_ folder: Int32, _ found: (String, Int32) -> Void) {
         for child in index.children(folder) {
             if index.isFolder(child) { collect(child, found); continue }
-            let name = index.name(child)
-            guard name.hasPrefix("rollout-"), let dot = name.range(of: ".jsonl") else { continue }
-            let id = String(name[..<dot.lowerBound].suffix(36)).lowercased()
-            if isSessionID(id) { found(id, child) }
+            if let id = CodexSessions.id(inName: index.name(child)) { found(id, child) }
         }
     }
 

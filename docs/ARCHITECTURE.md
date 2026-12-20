@@ -1204,5 +1204,22 @@ which; 52 of 279 files on one Mac.
 One throwaway Codex session (CLI 0.179.0-alpha) was moved to the Trash and put
 back: Codex said "no rollout found" in between, kept its database row, and
 resumed it afterwards. `codex delete --force <id>` removes file and row for
-good. So moving one to the Trash can work, but not yet offered: forks may point
-into their parent's file, which is untested (#81).
+good. So moving one to the Trash can work, but it is not offered on the AI apps
+page yet.
+
+### A Codex chat that a fork needs stays (2026-12-20)
+
+A forked chat's file holds only its new messages; its first line names the chat
+it came from (`history_base`). Tested with throwaways (CLI 0.179.0-alpha): with
+the parent in the Trash neither the fork nor a fork of the fork opens ("missing
+source rollout"), and Put Back repairs both. Trashing the last fork is safe, and
+so is `codex archive`. `codex delete` fails on a chat that has forks.
+
+`CodexSessions.refusal` is part of the queue's own check, so it covers every
+page and runs again right before each move (#81). It reads the first line of
+every chat file that would stay behind. A folder may go when nothing outside it
+needs a chat inside it. Codex's databases don't record the link, and macOS can't
+read the older files Codex compresses (zstd), so such a file counts as "can't
+tell" and that is a no, unless its id says it was started more than a day before
+the chat being moved. On one Mac 45 of 279 files could be added and 234 were
+"can't tell", 231 of them compressed. The message points to Codex's own delete.
