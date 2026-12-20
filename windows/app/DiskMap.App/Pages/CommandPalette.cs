@@ -163,9 +163,9 @@ internal sealed class CommandPalette : Grid
     private static string? Shortcut(string pageKey) =>
         Array.IndexOf(MainWindowDestinations, pageKey) is int i and >= 0 ? $"Ctrl+{i + 1}" : null;
 
-    /// <summary>The sidebar order (Ctrl+1..8), as MainWindow maps it.</summary>
+    /// <summary>The sidebar order (Ctrl+1..9), as MainWindow maps it.</summary>
     private static readonly string[] MainWindowDestinations =
-        ["Overview", "Safe to Review", "Visualize", "Developer Storage", "Duplicates", "Snapshots", "Applications", "Cleanup"];
+        ["Overview", "Safe to Review", "Visualize", "Developer Storage", "AI Apps", "Duplicates", "Snapshots", "Applications", "Cleanup"];
 
     private List<Command> Commands()
     {
@@ -176,8 +176,8 @@ internal sealed class CommandPalette : Grid
                 Icons.NavCleanUp, () => Model.ShowPage("Safe to Review"), Trailing: Shortcut("Safe to Review"), TrailingAccent: true),
             new("Open Developer", "node_modules, Gradle, NuGet, WSL and Docker disks", Icons.NavDeveloper,
                 () => Model.ShowPage("Developer Storage"), Trailing: Shortcut("Developer Storage")),
-            new("AI apps", "Claude, Codex and Cursor, by project and session", "BsChatLeft",
-                () => Model.ShowDeveloperTab(nameof(DeveloperBoardPage.Tab.AiApps))),
+            new("AI apps", "A map of your Claude and Codex chats, and what Cursor keeps", Icons.NavAiApps,
+                () => Model.ShowPage("AI Apps"), Trailing: Shortcut("AI Apps")),
             new("Open Explore", "Every folder drawn to its size", Icons.NavExplore, () => Model.ShowPage("Visualize")),
             new("Biggest files", "Explore · List", Icons.File, () => Model.ShowPage("Biggest Files")),
             new("Find with a query", "ext:mp4 size>500MB age>1y in:downloads", Icons.Search, () => Model.ShowPage("Find")),

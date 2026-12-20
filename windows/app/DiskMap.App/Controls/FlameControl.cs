@@ -110,7 +110,7 @@ public sealed class FlameControl : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var text = new FormattedText($"{name} — {ByteFormat.Format(size)}",
             System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), 11, Brushes.White, dpi);
+            new Typeface(AppFonts.Text, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 11, Brushes.White, dpi);
         text.MaxTextWidth = Math.Max(10, rect.Width - 8);
         text.Trimming = TextTrimming.CharacterEllipsis;
         dc.DrawText(text, new Point(rect.X + 5, rect.Y + (rect.Height - 14) / 2));

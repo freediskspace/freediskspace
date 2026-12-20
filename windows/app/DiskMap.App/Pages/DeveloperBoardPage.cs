@@ -22,9 +22,9 @@ public sealed class DeveloperBoardPage : UserControl
 {
     private static ScanModel Model => ScanModel.Shared;
 
-    public enum Tab { WhereItLives, Projects, ByTool, Tools, AiApps, AllItems, Opportunities }
+    public enum Tab { WhereItLives, Projects, ByTool, Tools, AllItems, Opportunities }
 
-    internal static readonly Tab[] PrimaryTabs = [Tab.WhereItLives, Tab.Projects, Tab.ByTool, Tab.Tools, Tab.AiApps];
+    internal static readonly Tab[] PrimaryTabs = [Tab.WhereItLives, Tab.Projects, Tab.ByTool, Tab.Tools];
 
     internal static string TabTitle(Tab tab) => tab switch
     {
@@ -32,7 +32,6 @@ public sealed class DeveloperBoardPage : UserControl
         Tab.Projects => "Projects",
         Tab.ByTool => "By tool",
         Tab.Tools => "WSL & SDKs",
-        Tab.AiApps => "AI apps",
         Tab.AllItems => "Every item",
         _ => "Biggest wins",
     };
@@ -74,9 +73,6 @@ public sealed class DeveloperBoardPage : UserControl
     private double _listOffset;
     private Tab _offsetTab;
 
-    private readonly AiAppsBoard _ai;
-    /// <summary>Sessions open and close while the AI apps tab is up.</summary>
-    private readonly DispatcherTimer _live = new() { Interval = TimeSpan.FromSeconds(5) };
 
     private readonly Grid _layout = new();
     private readonly ContentControl _tableHost = new() { Focusable = false };
@@ -96,53 +92,16 @@ public sealed class DeveloperBoardPage : UserControl
         // Told where their code lives: open on the projects there.
         if (_setup.CodeFolders.Count > 0) _tab = Tab.Projects;
         if (Enum.TryParse<Tab>(Harness.DeveloperTab, ignoreCase: true, out var asked)) _tab = asked;
-        _ai = new AiAppsBoard(Rebuild, ShowAiInspector);
         Background = Ui.Brush("RdPage");
         Content = _layout;
         ModelEvents.WhileLoaded(this, Rebuild);
         Loaded += (_, _) =>
         {
             Model.StagedChanged += OnStaged;
-            Model.DeveloperTabRequested += OnTabRequested;
-            if (OpenRequestedTab()) Rebuild();
-            else WatchSessions();
         };
-        Unloaded += (_, _) => { Model.StagedChanged -= OnStaged; Model.DeveloperTabRequested -= OnTabRequested; _filterDelay.Stop(); _live.Stop(); };
-        _live.Tick += (_, _) => LookForOpenSessions();
+        Unloaded += (_, _) => { Model.StagedChanged -= OnStaged; _filterDelay.Stop(); };
         _filterDelay.Tick += (_, _) => { _filterDelay.Stop(); Refilter(); };
         SizeChanged += (_, _) => { if (Rd.ClassFor(WindowWidth) != _class) Rebuild(); };
-    }
-
-    private void OnTabRequested() { if (OpenRequestedTab()) Rebuild(); }
-
-    /// <summary>The tab Ctrl+K asked for.</summary>
-    private bool OpenRequestedTab()
-    {
-        string? wanted = Model.RequestedDeveloperTab;
-        Model.RequestedDeveloperTab = null;
-        if (!Enum.TryParse<Tab>(wanted, ignoreCase: true, out var tab) || tab == _tab) return false;
-        _tab = tab;
-        return true;
-    }
-
-    private void WatchSessions()
-    {
-        bool watch = IsLoaded && _tab == Tab.AiApps;
-        if (watch == _live.IsEnabled) return;
-        _live.IsEnabled = watch;
-        if (watch) LookForOpenSessions();
-    }
-
-    private async void LookForOpenSessions()
-    {
-        if (await Model.RefreshLiveSessionsAsync() && IsLoaded && _tab == Tab.AiApps) Rebuild();
-    }
-
-    /// <summary>The selection moved: only the side panel changes, unless it wasn't there yet.</summary>
-    private void ShowAiInspector()
-    {
-        if (_layout.Children.Contains(_inspectorHost)) _inspectorHost.Child = _ai.Inspector(Model.AiApps);
-        else Dispatcher.InvokeAsync(Rebuild);
     }
 
     private void OnStaged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(Rebuild);
@@ -282,8 +241,6 @@ public sealed class DeveloperBoardPage : UserControl
         if (_listScroll is not null && _offsetTab == _tab) _listOffset = _listScroll.VerticalOffset;
         else _listOffset = 0;
         _class = Rd.ClassFor(WindowWidth);
-        OpenRequestedTab();
-        WatchSessions();
         _staged = Model.StagedItems.Select(s => s.Path.TrimEnd('\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _layout.Children.Clear();
         _layout.ColumnDefinitions.Clear();
@@ -312,10 +269,9 @@ public sealed class DeveloperBoardPage : UserControl
             return;
         }
         var catalog = Profiled(full);
-        if (_tab == Tab.AiApps && Model.AiApps is null) Model.BuildAiApps(() => { if (IsLoaded && _tab == Tab.AiApps) Rebuild(); });
 
         var main = MainColumn(tree, root, catalog, full);
-        bool showInspector = _class != Rd.WidthClass.Compact || (_tab == Tab.AiApps ? _ai.Selection is not null : _selection is not null);
+        bool showInspector = _class != Rd.WidthClass.Compact || _selection is not null;
         _layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _layout.Children.Add(main);
         if (showInspector)
@@ -345,7 +301,6 @@ public sealed class DeveloperBoardPage : UserControl
             Tab.AllItems => ItemsList(FilteredItems(catalog), _ecosystemFilter is { } eco ? $"{eco.Title()} items" : "Every item", catalog),
             Tab.Opportunities => ItemsList(Filter(catalog.Opportunities), "Biggest wins", catalog),
             Tab.ByTool => ToolsList(tree, root),
-            Tab.AiApps => _ai.List(Model.AiApps, _class),
             _ => ToolStorageList(ToolStorage(tree, root, Model.Totals)),
         };
         if (_listScroll is { } scroll && _listOffset > 0)
@@ -354,7 +309,7 @@ public sealed class DeveloperBoardPage : UserControl
             scroll.Loaded += (_, _) => scroll.ScrollToVerticalOffset(offset);
         }
         if (_layout.Children.Contains(_inspectorHost))
-            _inspectorHost.Child = _tab == Tab.AiApps ? _ai.Inspector(Model.AiApps) : Inspector(tree, root, catalog);
+            _inspectorHost.Child = Inspector(tree, root, catalog);
     }
 
     private void Refilter()
@@ -380,13 +335,10 @@ public sealed class DeveloperBoardPage : UserControl
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var top = new StackPanel { Margin = new Thickness(pad, _class == Rd.WidthClass.Compact ? 14 : 20, pad, 12) };
-        var parts = new List<FrameworkElement> { _tab == Tab.AiApps ? AiHeader(Model.AiApps) : Header(catalog.Summary) };
-        if (_tab != Tab.AiApps)
-        {
-            if (ProfileStrip(full) is { } strip) parts.Add(strip);
-            if (Notice(catalog.Summary) is { } notice) parts.Add(notice);
-            if (ToolTiles(catalog) is { } tiles) parts.Add(tiles);
-        }
+        var parts = new List<FrameworkElement> { Header(catalog.Summary) };
+        if (ProfileStrip(full) is { } strip) parts.Add(strip);
+        if (Notice(catalog.Summary) is { } notice) parts.Add(notice);
+        if (ToolTiles(catalog) is { } tiles) parts.Add(tiles);
         parts.Add(TabRow(tree, root, catalog));
         for (int i = 0; i < parts.Count; i++)
         {
@@ -401,25 +353,6 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     // ---- Header ----
-
-    private static FrameworkElement AiHeader(IReadOnlyList<AiAppStorage>? apps)
-    {
-        var titles = new StackPanel();
-        var title = Rd.PageTitle("");
-        title.Inlines.Add(new Run("AI apps") { Foreground = Ui.Brush("RdInk") });
-        string total = apps is null ? "" : ShellFormat.HeroBytes(apps.Sum(a => a.Bytes));
-        if (apps is not null)
-        {
-            title.Inlines.Add(new Run(" · ") { Foreground = Ui.Brush("RdInk3") });
-            title.Inlines.Add(new Run(total) { Foreground = Ui.Brush("RdInk") });
-        }
-        System.Windows.Automation.AutomationProperties.SetName(title, apps is null ? "AI apps" : $"AI apps, {total}");
-        titles.Children.Add(title);
-        var sub = Rd.Text("What Claude, Codex and Cursor keep on this PC, by project and session.", 13, null, "RdInk2");
-        sub.Margin = new Thickness(0, 6, 0, 0);
-        titles.Children.Add(sub);
-        return titles;
-    }
 
     private FrameworkElement Header(DeveloperSummary summary)
     {
@@ -624,21 +557,10 @@ public sealed class DeveloperBoardPage : UserControl
             lastUsed.ToolTip = "Projects: the newer of their last git activity (clone, commit, checkout) and their last source edit. Everything else: the newest file in it.";
             Grid.SetColumn(lastUsed, 2);
             grid.Children.Add(lastUsed);
-            var field = SearchField("Filter by name, path or tool", _class == Rd.WidthClass.Compact ? 180 : 260, _query, q => _query = q);
+            var field = SearchField("Filter by name, path or tool", _class == Rd.WidthClass.Compact ? 180 : 260, _query, q => { _query = q; _filterDelay.Stop(); _filterDelay.Start(); });
             field.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(field, 3);
             grid.Children.Add(field);
-        }
-        if (_tab == Tab.AiApps)
-        {
-            double wanted = _class == Rd.WidthClass.Compact ? 180 : 260;
-            var field = SearchField("Filter by project or title", wanted, _ai.Query, q => _ai.Query = q);
-            field.HorizontalAlignment = HorizontalAlignment.Right;
-            // Five tabs leave a narrow window little room: the field gives way, never the tabs.
-            var room = new Grid { Margin = new Thickness(8, 0, 0, 0), Children = { field } };
-            room.SizeChanged += (_, e) => field.Width = Math.Clamp(e.NewSize.Width, 60, wanted);
-            Grid.SetColumn(room, 2);
-            grid.Children.Add(room);
         }
         return grid;
     }
@@ -675,7 +597,7 @@ public sealed class DeveloperBoardPage : UserControl
     }
 
     /// <summary>DiskMapSearchField: glass, field, clear; 32 tall, raised fill, line (accent while focused).</summary>
-    private FrameworkElement SearchField(string placeholder, double width, string text, Action<string> changed)
+    internal static FrameworkElement SearchField(string placeholder, double width, string text, Action<string> changed)
     {
         var box = new TextBox
         {
@@ -695,8 +617,6 @@ public sealed class DeveloperBoardPage : UserControl
             hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             clear.Visibility = box.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             changed(box.Text);
-            _filterDelay.Stop();
-            _filterDelay.Start();
         };
         box.KeyDown += (_, e) => { if (e.Key == Key.Escape) { box.Text = ""; e.Handled = true; } };
         var field = new Grid();
@@ -1836,7 +1756,7 @@ public sealed class DeveloperBoardPage : UserControl
     private static TextBox SelectableCommand(string command, int maxLines) => new()
     {
         Text = command, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-        FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Ui.Scaled(12), Foreground = Ui.Brush("RdInk"),
+        FontFamily = AppFonts.Mono, FontSize = Ui.Scaled(12), Foreground = Ui.Brush("RdInk"),
         TextWrapping = TextWrapping.Wrap, MaxLines = maxLines, Padding = new Thickness(0),
         VerticalAlignment = VerticalAlignment.Center,
     };

@@ -262,6 +262,7 @@ struct AppShellView: View {
         switch dest {
         case .cleanSafe: return model.isCatalogReady(.reviewables) ? bytes(model.safeReclaimableBytes, accent: true) : nil
         case .developerStorage: return model.isCatalogReady(.developer) ? bytes(model.cachedDeveloper.summary.totalBytes) : nil
+        case .aiApps: return model.isCatalogReady(.aiApps) ? bytes(model.cachedAIApps.reduce(0) { $0 + $1.bytes }) : nil
         case .duplicates:
             guard model.duplicateDidRun else { return nil }
             return bytes(model.duplicateGroups.reduce(Int64(0)) { $0 + Int64(max(0, $1.physicalCopies - 1)) * $1.sizeEach })
@@ -438,6 +439,8 @@ struct AppShellView: View {
                 model: model,
                 pickFolder: pickFolder
             )
+        case .aiApps:
+            AIAppsPage(model: model)
         case .applications:
             AppsView(model: model)
         case .snapshots:

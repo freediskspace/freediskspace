@@ -14,6 +14,8 @@ enum AppDestination: Hashable, Identifiable {
     case fileBrowser
     case visualize
     case developerStorage
+    /// What Claude, Codex and Cursor keep, chat by chat.
+    case aiApps
     /// PR #16's ecosystem-grouped Quick Wins page, kept beside Developer Storage.
     case applications
     case snapshots
@@ -42,6 +44,7 @@ enum AppDestination: Hashable, Identifiable {
         case .fileBrowser: return "File Browser"
         case .visualize: return "Visualize"
         case .developerStorage: return "Developer Storage"
+        case .aiApps: return "AI apps"
         case .applications: return "Applications"
         case .snapshots: return "Snapshots"
         case .history: return "History & Put Back"
@@ -63,6 +66,7 @@ enum AppDestination: Hashable, Identifiable {
         case .fileBrowser: return "list.bullet.rectangle"
         case .visualize: return "square.grid.3x3"
         case .developerStorage: return "chevron.left.forwardslash.chevron.right"
+        case .aiApps: return "bubble.left.and.bubble.right"
         case .applications: return "app"
         case .snapshots: return "camera"
         case .history: return "arrow.uturn.backward.circle"
@@ -71,9 +75,9 @@ enum AppDestination: Hashable, Identifiable {
 }
 
 extension AppDestination {
-    /// The redesign's sidebar: six pages, then More. Pages that moved inside
+    /// The redesign's sidebar: seven pages, then More. Pages that moved inside
     /// these (Find, Biggest Files, Caches…) stay reachable from ⌘K and links.
-    static let primaryNav: [AppDestination] = [.overview, .cleanSafe, .visualize, .developerStorage, .duplicates, .snapshots]
+    static let primaryNav: [AppDestination] = [.overview, .cleanSafe, .visualize, .developerStorage, .aiApps, .duplicates, .snapshots]
     static let moreNav: [AppDestination] = [.applications, .history]
 
     /// The sidebar's name for a page.
@@ -125,7 +129,7 @@ enum AppNavSection: String, CaseIterable, Identifiable {
         case .main: return [.overview]
         case .find: return [.find, .biggestFiles, .biggestFolders, .forgottenFiles, .duplicates]
         case .clean: return [.cleanSafe, .cleanCaches, .cleanDownloads, .cleanMedia]
-        case .explore: return [.fileBrowser, .visualize, .developerStorage, .applications, .snapshots]
+        case .explore: return [.fileBrowser, .visualize, .developerStorage, .aiApps, .applications, .snapshots]
         }
     }
 }

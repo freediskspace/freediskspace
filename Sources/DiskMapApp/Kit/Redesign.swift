@@ -21,6 +21,8 @@ extension DiskMapTheme {
     static let accentBright = adaptive(light: (155, 138, 240), dark: (170, 156, 245))
     /// Text on accent fills.
     static let onAccent = Color.white
+    /// Small text on a violet map tile: white is too faint on the lighter violet of dark mode.
+    static let onLitTile = adaptive(light: (255, 255, 255), dark: (23, 19, 47))
     /// The deep violet used for "rebuilds" text on light hatching.
     static let accentDeep = adaptive(light: (91, 72, 184), dark: (180, 168, 248))
     /// The pale violet behind hatching and selected table rows.

@@ -413,7 +413,7 @@ public sealed class ScanModel : ViewModelBase
     public IReadOnlyList<AiAppStorage>? AiApps =>
         _aiApps is { } a && ReferenceEquals(a.Tree, _tree) && ReferenceEquals(a.Totals, _totals) ? a.Apps : null;
 
-    /// <summary>Groups them off the UI thread, once per scan and size basis, when the tab first asks.</summary>
+    /// <summary>Groups them off the UI thread, once per scan and size basis, when the page first asks.</summary>
     public async void BuildAiApps(Action ready)
     {
         if (_tree is not { } tree || _rootPath is not { } root || _totals.Length != tree.Count || AiApps is not null) return;
@@ -425,10 +425,11 @@ public sealed class ScanModel : ViewModelBase
         catch { apps = []; }
         _buildingAiApps = null;
         if (ReferenceEquals(tree, _tree) && ReferenceEquals(totals, _totals)) _aiApps = (tree, totals, apps);
+        OnPropertyChanged(nameof(AiApps));   // the sidebar's figure
         ready();
     }
 
-    /// <summary>Claude sessions open right now, refreshed while the AI apps tab shows.</summary>
+    /// <summary>Claude sessions open right now, refreshed while the AI apps page shows.</summary>
     public ClaudeSessions.Live LiveClaudeSessions { get; private set; } = ClaudeSessions.Live.Nothing;
 
     /// <summary>True when something opened or closed since the last look.</summary>
@@ -438,17 +439,6 @@ public sealed class ScanModel : ViewModelBase
         if (live.SameAs(LiveClaudeSessions)) return false;
         LiveClaudeSessions = live;
         return true;
-    }
-
-    /// <summary>The Developer tab to open next, asked for from Ctrl+K.</summary>
-    public string? RequestedDeveloperTab { get; set; }
-    public event Action? DeveloperTabRequested;
-
-    public void ShowDeveloperTab(string tab)
-    {
-        RequestedDeveloperTab = tab;
-        ShowPage("Developer Storage");
-        DeveloperTabRequested?.Invoke();   // it may be the page already showing
     }
 
     /// <summary>Raised by pages/inspector to switch the main navigation (e.g. "View in File Browser").</summary>
@@ -847,7 +837,7 @@ public sealed class ScanModel : ViewModelBase
     }
 
     /// <summary>The neutral name a session has in the basket's records and History.</summary>
-    internal static string SessionName(string id) => "Claude session " + id[..8];
+    internal static string SessionName(string id) => "Claude chat " + id[..8];
 
     /// <summary>
     /// Adds one Claude session, all its parts as one entry. Nothing is ever added without the user
@@ -864,11 +854,11 @@ public sealed class ScanModel : ViewModelBase
             var paths = ClaudeSessions.FilesOf(session.Id).Select(p => (p, sizes.Where(s => s.Path.Equals(p, StringComparison.OrdinalIgnoreCase)
                 || s.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)).Sum(s => s.Size))).ToList();
             var group = new CleanupQueue.Group(session.Title, SessionName(session.Id),
-                "You can’t reopen this session once the Recycle Bin is emptied. The Claude app may still list it.");
-            return Cleanup.StageGroup(group, paths, "Claude sessions");
+                "You can’t reopen this chat once the Recycle Bin is emptied. The Claude app may still list it.");
+            return Cleanup.StageGroup(group, paths, "Claude chats");
         });
         RefreshStaged();
-        Toast(refused ?? "Added the session to the basket — Ctrl+Shift+Delete to review");
+        Toast(refused ?? "Added the chat to the basket — Ctrl+Shift+Delete to review");
     }
 
     /// <summary>

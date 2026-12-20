@@ -25,14 +25,21 @@ public class EveryPageSpeedTests
         string root = Environment.GetEnvironmentVariable("FREEDISK_SPEED_ROOT") is { Length: > 0 } r ? r : @"C:\";
         File.WriteAllText(output, "");
         ExceptionDispatchInfo? failure = null;
+        var done = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
             try { Run(root, line => File.AppendAllText(output, line + "\n"), Path.GetDirectoryName(Path.GetFullPath(output))!); }
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+            done.Set();
+            // As in the app, the window thread lives as long as the process. WPF reads embedded fonts
+            // through managed code, and Windows calls it once more as a thread that drew with them ends:
+            // that took the whole test process down on CI, every time.
+            Thread.Sleep(Timeout.Infinite);
         });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(20)), "never finished");
+        Assert.True(done.Wait(TimeSpan.FromMinutes(20)), "never finished");
         failure?.Throw();
     }
 
@@ -68,11 +75,11 @@ public class EveryPageSpeedTests
         [
             ("Overview", () => new OverviewPage()), ("Clean up", () => new CleanUpPage()), ("Explore map", () => new ExplorePage()),
             ("Biggest files", () => new BiggestFilesExplorePage()), ("Biggest folders", () => new BiggestFoldersExplorePage()), ("Find", () => new FindExplorePage()),
-            ("Forgotten files", () => new ForgottenExplorePage()), ("Developer", () => new DeveloperBoardPage()), ("AI apps", () => Tab("AiApps")),
+            ("Forgotten files", () => new ForgottenExplorePage()), ("Developer", () => new DeveloperBoardPage()), ("AI apps", () => new AiAppsPage()),
             ("Duplicates (not started)", () => new DuplicatesBoardPage()), ("Applications", () => new AppsBoardPage()), ("What changed", () => new WhatChangedPage()),
             ("History", () => new HistoryPage()), ("Caches", () => new CleanCachesPage()), ("Old downloads", () => new CleanDownloadsPage()), ("Large media", () => new CleanMediaPage()),
             ("Overview again", () => new OverviewPage()), ("Clean up again", () => new CleanUpPage()), ("Explore map again", () => new ExplorePage()),
-            ("Large media again", () => new CleanMediaPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => Tab("AiApps")),
+            ("Large media again", () => new CleanMediaPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => new AiAppsPage()),
         ];
         foreach (var (name, make) in pages) Measure(name, make, beat, log);
         scan("rescan", model.RescanAsync);
@@ -81,13 +88,6 @@ public class EveryPageSpeedTests
         log($"longest freeze in the 20 s after it {beat.Worst:N0} ms");
         log($"memory 20 s after the rescan {Memory():N0} MB, live objects {GC.GetTotalMemory(false) / 1_000_000:N0} MB");
         app.Shutdown();
-    }
-
-    private static FrameworkElement Tab(string tab)
-    {
-        Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", tab);
-        try { return new DeveloperBoardPage(); }
-        finally { Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", null); }
     }
 
     private static long Memory() { using var me = Process.GetCurrentProcess(); return me.PrivateMemorySize64 / 1_000_000; }

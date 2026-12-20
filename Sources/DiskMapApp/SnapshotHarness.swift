@@ -424,6 +424,7 @@ enum SnapshotHarness {
     private static func catalog(for destination: AppDestination) -> ScanModel.Catalog? {
         switch destination {
         case .developerStorage: return .developer
+        case .aiApps: return .aiApps
         case .forgottenFiles: return .forgotten
         case .cleanSafe, .cleanCaches: return .reviewables
         case .cleanDownloads: return .oldDownloads
@@ -509,6 +510,7 @@ enum SnapshotHarness {
         ("forgottenFiles", .forgottenFiles), ("duplicates", .duplicates), ("cleanSafe", .cleanSafe),
         ("cleanCaches", .cleanCaches), ("cleanDownloads", .cleanDownloads), ("cleanMedia", .cleanMedia),
         ("fileBrowser", .fileBrowser), ("visualize", .visualize), ("developerStorage", .developerStorage),
+        ("aiApps", .aiApps),
         ("applications", .applications), ("snapshots", .snapshots), ("history", .history),
     ]
 

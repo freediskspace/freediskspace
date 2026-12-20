@@ -44,6 +44,7 @@ public static class Icons
     public const string NavCleanUp = "BsTrash3";
     public const string NavExplore = "BsBorderAll";
     public const string NavDeveloper = "BsCodeSlash";
+    public const string NavAiApps = "BsChatLeft";
     public const string NavDuplicates = "BsCopy";
     public const string NavWhatChanged = "BsGraphUpArrow";
     public const string NavApplications = "BsGrid";

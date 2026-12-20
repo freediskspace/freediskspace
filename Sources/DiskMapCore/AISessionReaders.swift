@@ -133,15 +133,15 @@ struct ClaudeSessionReader {
             own -= bytes
             switch index.name(child) {
             case "subagents":
-                draft.parts.add(AIPart.helpers, .warn, "Work done by helper agents in this session.", bytes, child)
+                draft.parts.add(AIPart.helpers, .warn, "Work done by helper agents in this chat.", bytes, child)
                 draft.helperCount += countTranscripts(child)
             case "tool-results":
                 draft.parts.add("Tool output", .review, "Long results Claude saved beside the chat.", bytes, child)
             default:
-                draft.parts.add("Session files", .review, "Small files that belong to this session.", bytes, child)
+                draft.parts.add("Chat files", .review, "Small files that belong to this chat.", bytes, child)
             }
         }
-        if own > 0 { draft.parts.add("Session files", .review, "Small files that belong to this session.", own, folder) }
+        if own > 0 { draft.parts.add("Chat files", .review, "Small files that belong to this chat.", own, folder) }
     }
 
     private func countTranscripts(_ folder: Int32) -> Int {
@@ -248,7 +248,7 @@ struct CodexSessionReader {
             }
             if index.bytes(folder) > listed {
                 rest.append(AIPart(name: "Other session files", bytes: index.bytes(folder) - listed, advice: .review,
-                                   lose: "Files beside the sessions that aren't sessions.", nodes: [folder]))
+                                   lose: "Files beside the chats that aren't chats.", nodes: [folder]))
             }
         }
         out.shared = rest

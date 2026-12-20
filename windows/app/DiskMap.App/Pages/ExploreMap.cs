@@ -286,7 +286,7 @@ internal sealed class ExploreMap : FrameworkElement
 
     private static readonly Typeface NameStrong = new(Rd.FontFor(12), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Typeface NameMedium = new(Rd.FontFor(12), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
-    private static readonly Typeface MonoFace = new(new FontFamily("Cascadia Mono, Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+    private static readonly Typeface MonoFace = new(AppFonts.Mono, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     /// <summary>"Name  12.4 GB" in the top-left corner, cut to fit; a card pill under it on stripes.</summary>
     private void Label(DrawingContext dc, string name, long bytes, Rect rect, bool strong, string tint, bool onHatch = false)

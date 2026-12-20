@@ -335,7 +335,7 @@ private struct AppBuilder {
             let owner = top(helper.id)
             guard owner != helper.id, var entry = sessions[owner] else { continue }
             let all = helper.parts + (joined[helper.id]?.sorted ?? [])
-            for part in all { entry.parts.add(AIPart.helpers, part.advice, "Work done by helper agents in this session.", part.bytes, part.nodes) }
+            for part in all { entry.parts.add(AIPart.helpers, part.advice, "Work done by helper agents in this chat.", part.bytes, part.nodes) }
             entry.helpers += 1
             if let date = helper.lastUsed, date > (entry.found.lastUsed ?? .distantPast) { entry.found.lastUsed = date }
             sessions[owner] = entry
@@ -364,7 +364,7 @@ private struct AppBuilder {
                 guard let path = project.path, let node = index.node(atPath: path + "/.claude/worktrees"),
                       index.bytes(node) > 0, !roots.contains(where: { $0 == node || index.tree.ancestorIDs(of: node).contains($0) }) else { continue }
                 projectParts[key, default: PartTotals()].add(
-                    "Worktrees", .warn, "Copies of this project that sessions worked in. They can hold work saved nowhere else.", index.bytes(node), node)
+                    "Worktrees", .warn, "Copies of this project that chats worked in. They can hold work saved nowhere else.", index.bytes(node), node)
             }
         }
         return groups.map { key, project in

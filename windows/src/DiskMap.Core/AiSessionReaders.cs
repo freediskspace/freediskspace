@@ -111,7 +111,7 @@ internal sealed class ClaudeSessionReader(TreeIndex index, string[] dataFolders)
 
     private void AddSessionFolder(int folder, Draft draft)
     {
-        const string small = "Small files that belong to this session.";
+        const string small = "Small files that belong to this chat.";
         long own = index.Bytes(folder);
         foreach (int child in index.Children(folder))
         {
@@ -120,18 +120,18 @@ internal sealed class ClaudeSessionReader(TreeIndex index, string[] dataFolders)
             switch (index.Name(child).ToLowerInvariant())
             {
                 case "subagents":
-                    draft.Parts.Add(AiPart.Helpers, CleanupAdvice.Warn, "Work done by helper agents in this session.", bytes, [child]);
+                    draft.Parts.Add(AiPart.Helpers, CleanupAdvice.Warn, "Work done by helper agents in this chat.", bytes, [child]);
                     draft.HelperCount += CountTranscripts(child);
                     break;
                 case "tool-results":
                     draft.Parts.Add("Tool output", CleanupAdvice.Review, "Long results Claude saved beside the chat.", bytes, [child]);
                     break;
                 default:
-                    draft.Parts.Add("Session files", CleanupAdvice.Review, small, bytes, [child]);
+                    draft.Parts.Add("Chat files", CleanupAdvice.Review, small, bytes, [child]);
                     break;
             }
         }
-        if (own > 0) draft.Parts.Add("Session files", CleanupAdvice.Review, small, own, [folder]);
+        if (own > 0) draft.Parts.Add("Chat files", CleanupAdvice.Review, small, own, [folder]);
     }
 
     private int CountTranscripts(int folder) => index.Children(folder).Sum(child =>
@@ -250,7 +250,7 @@ internal sealed class CodexSessionReader(TreeIndex index)
             collect(folder);
             if (index.Bytes(folder) > listed)
                 found.Shared.Add(new AiPart("Other session files", index.Bytes(folder) - listed, CleanupAdvice.Review,
-                    "Files beside the sessions that aren't sessions.", [folder]));
+                    "Files beside the chats that aren't chats.", [folder]));
         }
         if (files.Count == 0) return found;
 

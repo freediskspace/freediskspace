@@ -40,7 +40,7 @@ public static class Dialogs
             SizeToContent = SizeToContent.Height,
             Width = width + 32,
             Content = card,
-            FontFamily = Application.Current.MainWindow?.FontFamily ?? new FontFamily("Segoe UI"),
+            FontFamily = AppFonts.Text,
             Foreground = Ui.Brush("AppForeground"),
         };
     }

@@ -3,7 +3,7 @@ import Testing
 @testable import DiskMapApp
 @testable import DiskMapCore
 
-/// The AI apps tab (issue #73): what is listed, in which order, and that
+/// The AI apps page (issue #73): what is listed, in which order, and that
 /// hidden titles stay hidden. All data here is made up.
 @Suite("AI apps page")
 @MainActor
@@ -49,9 +49,28 @@ struct AIAppsPageTests {
         #expect(AIAppRow.rows(apps, open: [], query: "nothing like this").isEmpty)
     }
 
+    /// A button above the list leaves only its chats, opened, without the other parts.
+    @Test func aButtonLeavesOnlyItsChatsInTheList() {
+        let rows = AIAppRow.rows(apps, open: [], only: ["claude/s/cccccccc-3"])
+        #expect(ids(rows) == ["claude", "claude/p//Users/me/shed", "claude/s/cccccccc-3"])
+        #expect(AIAppRow.rows(apps, open: [], query: "kite", only: ["claude/s/cccccccc-3"]).isEmpty)
+        #expect(AIAppRow.rows(apps, open: [], only: []).isEmpty)
+    }
+
+    /// The map's search finds what the list's does, and its ids are the list's.
+    @Test func theMapSearchesLikeTheList() {
+        let chats = AIChat.all(in: apps)
+        for query in ["", "roof", "kite", "claude", "BBBB", "/users/me/shed", "nothing like this"] {
+            let onMap = Set(chats.filter { AIAppRow.hit($0, query) }.map(\.id))
+            let everything = Set(apps.flatMap { app in [app.id] + app.projects.map { "\(app.id)/p/\($0.id)" } })
+            let inList = Set(ids(AIAppRow.rows(apps, open: everything, query: query)).filter { $0.contains("/s/") })
+            #expect(onMap == inList, "\(query)")
+        }
+    }
+
     @Test func hiddenTitlesShowOnlyTheSessionNumber() {
         let one = session("aaaaaaaa-1", "Private words", 1, day: 1)
         #expect(AIAppRow.title(one, hidden: false) == "Private words")
-        #expect(AIAppRow.title(one, hidden: true) == "Session aaaaaaaa")
+        #expect(AIAppRow.title(one, hidden: true) == "Chat aaaaaaaa")
     }
 }

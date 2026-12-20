@@ -19,7 +19,7 @@ public class DeveloperBoardTests
     [Fact]
     public void TabsReadLikeTheMacWithWindowsTools()
     {
-        Assert.Equal(["Where it lives", "Projects", "By tool", "WSL & SDKs", "AI apps"], PrimaryTabs.Select(TabTitle));
+        Assert.Equal(["Where it lives", "Projects", "By tool", "WSL & SDKs"], PrimaryTabs.Select(TabTitle));
         Assert.Equal("Every item", TabTitle(Tab.AllItems));
         Assert.Equal("Biggest wins", TabTitle(Tab.Opportunities));
         Assert.Equal(5, TileLimit(Rd.WidthClass.Compact));

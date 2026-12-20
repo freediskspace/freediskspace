@@ -14,8 +14,8 @@ namespace DiskMap.App;
 ///   DISKMAP_SIZE_BASIS     logical | ondisk (default: ondisk)
 ///   DISKMAP_DETERMINISTIC  1 = fixed 500 GB volume with 120 GB free, like the Mac harness
 ///   DISKMAP_FIND_DUPLICATES 1 = Duplicates searches as soon as it opens
-///   DISKMAP_DEV_TAB        the Developer tab to open: AiApps, Projects, ByTool, Tools
-///   DISKMAP_AI_STATE       open = AI apps shows the biggest app's biggest project and session
+///   DISKMAP_DEV_TAB        the Developer tab to open: Projects, ByTool, Tools
+///   DISKMAP_AI_STATE       list = AI apps opens as a list, with the biggest project open
 ///   DISKMAP_STAGE_SESSIONS how many of the demo's biggest Claude sessions to put in the basket (nothing moves)
 /// A harness run never writes the user's scan history. An elevated run has none of these:
 /// App.OnStartup drops every DISKMAP_ variable first, so the harness runs unelevated (RunAsInvoker).

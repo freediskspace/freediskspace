@@ -1155,8 +1155,9 @@ staged as one folder, only their parts.
 
 ### AI apps: grouped from the scan, read-only (2026-12-20)
 
-Developer › AI apps shows app → project → session (#59, #61–#63, #66, #69,
-#73; plan in issue #56). It is a tab, not a seventh sidebar page. `AIAppCatalog`
+The AI apps page shows app → project → session (#59, #61–#63, #66, #69,
+#73; plan in issue #56). It began as a Developer tab and is now a page of its
+own (next entry). `AIAppCatalog`
 groups nodes of the finished scan, so nothing is walked twice and every byte is
 counted once. `ai-apps.json` names the folders; only Claude and Codex need code
 to read sessions. `TranscriptEnds` reads at most the first and last 64 KB of a
@@ -1168,6 +1169,24 @@ never saved, exported or logged, and "Hide titles" covers them on screen. Only
 a Claude session can be cleaned up from it (next entry). 0.5 s for 426 sessions on one Mac,
 0.33 s for 5,000 small ones (release build). `scripts/check-ai-apps.sh` runs
 the readers on your own Mac and prints counts only.
+
+### AI apps: a map of every chat (2026-12-20)
+
+"AI apps" is a seventh sidebar page: as a fifth tab of Developer nobody would
+have found it. A bar says what the storage is made of, three buttons light chats
+up, and `AIAppsMap` draws every chat as a block inside its project. The list is
+one switch away and has everything that isn't a chat. The maintainer chose this
+from mockups; a timeline was rejected.
+
+- **A month, not three.** Claude deletes chats it hasn't touched for 30 days
+  unless told otherwise, so a longer limit would often find nothing.
+- **Small things are folded.** One real Mac has 479 session files in about 120
+  projects. Projects too small for a 96 × 64 block share one, and a project's
+  small chats become "12 more". Clicking either gives it the whole map; if its
+  chats still don't fit, the list opens. Every chat is on the map exactly once.
+- **One look doesn't select.** The buttons only light chats up. Adding to the
+  basket is still one chat at a time, from the side panel.
+- Windows has the same layout code and the same tests (`AiAppsMap.cs`).
 
 ### A Claude session moves as one thing, never while open (2026-12-20)
 
@@ -1226,7 +1245,7 @@ the chat being moved. On one Mac 45 of 279 files could be added and 234 were
 
 ### Windows: AI apps (2026-12-20)
 
-The C# twin of the AI apps tab, engine and session cleanup (#58, #95, #96). Same
+The C# twin of the AI apps page, engine and session cleanup (#58, #95, #96). Same
 rules file layout, with `%APPDATA%`, `%LOCALAPPDATA%` and `%TEMP%` as starting
 points and `{data}` for an app whose data folder has moved between versions
 (Claude's is in one of three places, the Store package included). Nested roots

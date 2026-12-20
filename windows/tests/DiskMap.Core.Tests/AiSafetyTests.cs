@@ -141,9 +141,9 @@ public class AiSafetyTests
         f.Open(A);
         Assert.Equal([A], ClaudeSessions.WhatIsOpen(f.Home).Ids);
         foreach (string path in new[] { $".claude/projects/-p/{A}.jsonl", $".claude/projects/-p/{A}/subagents", $".claude/file-history/{A}/v1" })
-            Assert.Equal("This session is open in Claude. Close it first.", answer(path));
+            Assert.Equal("This chat is open in Claude. Close it first.", answer(path));
         foreach (string path in new[] { ".claude/projects/-p", ".claude/projects", ".claude/file-history", ".CLAUDE/Projects" })
-            Assert.Equal("Holds a session that is open in Claude. Close it first.", answer(path));
+            Assert.Equal("Holds a chat that is open in Claude. Close it first.", answer(path));
         foreach (string path in new[] { $".claude/projects/-p/{B}.jsonl", ".claude/cache", "Downloads/x" }) Assert.Null(answer(path));
     }
 
@@ -321,8 +321,8 @@ public class AiSafetyTests
 public class AiSessionCleanupTests
 {
     private static string? Stage(CleanupQueue queue, AiFakeHome f, string id) =>
-        queue.StageGroup(new CleanupQueue.Group("Private words", $"Claude session {id[..8]}", "n"),
-            ClaudeSessions.FilesOf(id, f.Home).Select(p => (p, 10L)).ToList(), "Claude sessions");
+        queue.StageGroup(new CleanupQueue.Group("Private words", $"Claude chat {id[..8]}", "n"),
+            ClaudeSessions.FilesOf(id, f.Home).Select(p => (p, 10L)).ToList(), "Claude chats");
 
     /// <summary>A folder that stands in for the bin, which can refuse one part.</summary>
     private static CleanupQueue.Mover FakeBin(AiFakeHome f, string? refuse = null, bool canReturn = true)
@@ -370,7 +370,7 @@ public class AiSessionCleanupTests
         Assert.Equal(6, ClaudeSessions.FilesOf(B, f.Home).Count);
 
         var record = CleanupRecord.Load()!;
-        Assert.Equal($"Claude session {A[..8]}", record.Rows.Single().Name);
+        Assert.Equal($"Claude chat {A[..8]}", record.Rows.Single().Name);
         Assert.Equal(6, record.Items.Count);
         Assert.DoesNotContain("Private words", File.ReadAllText(CleanupRecord.DefaultPath()));
         Assert.DoesNotContain("Private words", File.ReadAllText(CleanupHistory.DefaultPath()));
@@ -425,7 +425,7 @@ public class AiSessionCleanupTests
         // B's file by itself, opened too.
         f.Put(".claude/sessions/note.json", Json(new { pid = Environment.ProcessId, sessionId = B }), ageSeconds: 0);
         var report = queue.Commit(null, null, FakeBin(f));
-        Assert.All(report.Entries, e => Assert.Equal("This session is open in Claude. Close it first.", e.Error!.Message));
+        Assert.All(report.Entries, e => Assert.Equal("This chat is open in Claude. Close it first.", e.Error!.Message));
         Assert.Equal(6, ClaudeSessions.FilesOf(A, f.Home).Count);
         Assert.Contains("open in Claude", new CleanupQueue(f.Home).StageGroup(new("t", "n", "n"), [(f.At($".claude/projects/-p/{A}.jsonl"), 1)], "r"));
     }
@@ -456,10 +456,10 @@ public class AiSessionCleanupTests
         var old = CleanupRecord.Load(path)!;
         Assert.Equal("b.zip", old.Rows.Single().Name);
 
-        var record = new CleanupRecord(DateTimeOffset.Now, [new("/a/1", "/t/1", 5, "Claude session x"), new("/a/2", "/t/2", 1), new("/a/3", "/t/3", 7, "Claude session x")]);
+        var record = new CleanupRecord(DateTimeOffset.Now, [new("/a/1", "/t/1", 5, "Claude chat x"), new("/a/2", "/t/2", 1), new("/a/3", "/t/3", 7, "Claude chat x")]);
         record.Save(path);
         record = CleanupRecord.Load(path)!;
-        Assert.Equal([("Claude session x", 12L), ("2", 1L)], record.Rows.Select(r => (r.Name, r.Bytes)));
+        Assert.Equal([("Claude chat x", 12L), ("2", 1L)], record.Rows.Select(r => (r.Name, r.Bytes)));
         Assert.DoesNotContain("Rows", File.ReadAllText(path));
 
         var history = new CleanupHistory();

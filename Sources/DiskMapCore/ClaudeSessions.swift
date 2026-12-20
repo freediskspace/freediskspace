@@ -145,15 +145,15 @@ public enum ClaudeSessions {
         let many = ids.count > 1
         let live = live(home: home)
         if !ids.isDisjoint(with: live.ids) {
-            return many ? "Holds a session that is open in Claude. Close it first." : "This session is open in Claude. Close it first."
+            return many ? "Holds a chat that is open in Claude. Close it first." : "This chat is open in Claude. Close it first."
         }
-        if !live.isCertain { return "Claude is running and freedisk.space can’t tell which session is open. Quit Claude first." }
+        if !live.isCertain { return "Claude is running and freedisk.space can’t tell which chat is open. Quit Claude first." }
         let now = Date().timeIntervalSince1970
         for id in ids {
             for file in files(of: id, home: home).prefix(while: { $0.hasSuffix("/\(id).jsonl") }) {
                 var info = stat()
                 if lstat(file, &info) == 0, now - Double(info.st_mtimespec.tv_sec) < recent {
-                    return "This session changed a moment ago. Try again in a few minutes."
+                    return "This chat changed a moment ago. Try again in a few minutes."
                 }
             }
         }
