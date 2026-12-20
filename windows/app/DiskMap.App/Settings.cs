@@ -36,6 +36,8 @@ public sealed class AppSettings
     [JsonPropertyName("oldAfterDays")] public int OldAfterDays { get; set; } = 180;
     /// <summary>AI apps and the basket show session numbers instead of titles (Mac: HideAISessionTitles).</summary>
     [JsonPropertyName("hideAiTitles")] public bool HideAiTitles { get; set; }
+    /// <summary>AI apps opens on the list instead of the map (Mac: AIAppsShowsList).</summary>
+    [JsonPropertyName("aiAppsList")] public bool AiAppsList { get; set; }
     /// <summary>True once onboarding was finished or skipped — it shows on first launch only.</summary>
     [JsonPropertyName("onboarded")] public bool Onboarded { get; set; }
 

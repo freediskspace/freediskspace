@@ -246,6 +246,7 @@ public partial class MainWindow : Window
         new("Clean up", Icons.NavCleanUp, "Safe to Review"),
         new("Explore", Icons.NavExplore, "Visualize"),
         new("Developer", Icons.NavDeveloper, "Developer Storage"),
+        new("AI apps", Icons.NavAiApps, "AI Apps"),
         new("Duplicates", Icons.NavDuplicates, "Duplicates"),
         new("What changed", Icons.NavWhatChanged, "Snapshots"),
     ];
@@ -265,6 +266,7 @@ public partial class MainWindow : Window
         "Caches" or "Old Downloads" or "Large Media" or "Safe to Review" => "Clean up",
         "Find" or "Biggest Files" or "Biggest Folders" or "File Browser" or "Forgotten Files" or "Visualize" => "Explore",
         "Developer Storage" => "Developer",
+        "AI Apps" => "AI apps",
         "Snapshots" => "What changed",
         "Cleanup" => "History & Put Back",
         _ => pageKey,
@@ -285,6 +287,7 @@ public partial class MainWindow : Window
         _pageFactories["File Browser"] = () => new BiggestFoldersExplorePage("File Browser");   // Mac shows BiggestFoldersView here
         _pageFactories["Visualize"] = () => new ExplorePage();   // Mac: Explore → Map
         _pageFactories["Developer Storage"] = () => new DeveloperBoardPage();
+        _pageFactories["AI Apps"] = () => new AiAppsPage();   // Mac: AIAppsPage
         _pageFactories["Applications"] = () => new AppsBoardPage();   // Mac: ApplicationsView
         _pageFactories["Snapshots"] = () => new WhatChangedPage();   // Mac: What changed
         _pageFactories["Cleanup"] = () => new HistoryPage();   // Mac: History & Put Back (the basket is its own window)
@@ -395,6 +398,8 @@ public partial class MainWindow : Window
                     : Bytes(_developerProfile is { } tools
                         ? developer.Items.Where(i => tools.Contains(i.Ecosystem)).Sum(i => i.Bytes)
                         : developer.Summary.TotalBytes);
+            case "AI apps":
+                return _model.AiApps is not { } ai ? null : Bytes(ai.Sum(a => a.Bytes));
             case "Duplicates":
                 if (!_model.DuplicatesSearched) return null;
                 // Mac: physicalCopies − 1 — copies sharing blocks free nothing, so a clone family is one copy.
@@ -513,7 +518,7 @@ public partial class MainWindow : Window
         RefreshPageContext();
     }
 
-    /// <summary>The sidebar in order — the Ctrl+1..8 destination map.</summary>
+    /// <summary>The sidebar in order — the Ctrl+1..9 destination map.</summary>
     private static readonly string[] DestinationOrder =
         PrimaryNav.Concat(MoreNav).Select(d => d.PageKey).ToArray();
 
@@ -1001,7 +1006,7 @@ public partial class MainWindow : Window
             case nameof(ScanModel.ReclaimEstimate):
                 RefreshBasket();
                 break;
-            case nameof(ScanModel.Developer):
+            case nameof(ScanModel.Developer) or nameof(ScanModel.AiApps):
                 RefreshNav();   // the prewarmed catalog's figure; it rebuilds no page
                 break;
         }

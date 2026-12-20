@@ -108,6 +108,8 @@ public static class Theme
             ["RdOnNight"] = "#FFFFFFFF",                            // text on the night panel (faded per use)
             ["RdAccentBright"] = dark ? "#FFAA9CF5" : "#FF9B8AF0",  // violet on night, dark figures
             ["RdOnAccent"] = "#FFFFFFFF",
+            // Small text on a violet map tile: white is too faint on the lighter violet of dark mode.
+            ["RdOnLitTile"] = dark ? "#FF17132F" : "#FFFFFFFF",
             // Fixed in both appearances, like the Mac's: the receipt is white paper with black
             // print, the boards' hard shadows and scrims are black, a switch's knob is white.
             ["RdPaper"] = "#FFFFFFFF",
@@ -151,7 +153,7 @@ public static class Theme
             or "RdOnNight" or "RdOnPaper" or "RdShadow" or "RdKnob" => ContrastRole.WindowText,
         "AppBarTrack" => ContrastRole.GrayText,
         "AppAccent" or "RdAccentDeep" or "RdAccentBright" => ContrastRole.Highlight,
-        "RdOnAccent" => ContrastRole.HighlightText,
+        "RdOnAccent" or "RdOnLitTile" => ContrastRole.HighlightText,
         _ => null,
     };
 

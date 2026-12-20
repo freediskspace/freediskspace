@@ -68,11 +68,11 @@ public class EveryPageSpeedTests
         [
             ("Overview", () => new OverviewPage()), ("Clean up", () => new CleanUpPage()), ("Explore map", () => new ExplorePage()),
             ("Biggest files", () => new BiggestFilesExplorePage()), ("Biggest folders", () => new BiggestFoldersExplorePage()), ("Find", () => new FindExplorePage()),
-            ("Forgotten files", () => new ForgottenExplorePage()), ("Developer", () => new DeveloperBoardPage()), ("AI apps", () => Tab("AiApps")),
+            ("Forgotten files", () => new ForgottenExplorePage()), ("Developer", () => new DeveloperBoardPage()), ("AI apps", () => new AiAppsPage()),
             ("Duplicates (not started)", () => new DuplicatesBoardPage()), ("Applications", () => new AppsBoardPage()), ("What changed", () => new WhatChangedPage()),
             ("History", () => new HistoryPage()), ("Caches", () => new CleanCachesPage()), ("Old downloads", () => new CleanDownloadsPage()), ("Large media", () => new CleanMediaPage()),
             ("Overview again", () => new OverviewPage()), ("Clean up again", () => new CleanUpPage()), ("Explore map again", () => new ExplorePage()),
-            ("Large media again", () => new CleanMediaPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => Tab("AiApps")),
+            ("Large media again", () => new CleanMediaPage()), ("Developer again", () => new DeveloperBoardPage()), ("AI apps again", () => new AiAppsPage()),
         ];
         foreach (var (name, make) in pages) Measure(name, make, beat, log);
         scan("rescan", model.RescanAsync);
@@ -81,13 +81,6 @@ public class EveryPageSpeedTests
         log($"longest freeze in the 20 s after it {beat.Worst:N0} ms");
         log($"memory 20 s after the rescan {Memory():N0} MB, live objects {GC.GetTotalMemory(false) / 1_000_000:N0} MB");
         app.Shutdown();
-    }
-
-    private static FrameworkElement Tab(string tab)
-    {
-        Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", tab);
-        try { return new DeveloperBoardPage(); }
-        finally { Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", null); }
     }
 
     private static long Memory() { using var me = Process.GetCurrentProcess(); return me.PrivateMemorySize64 / 1_000_000; }

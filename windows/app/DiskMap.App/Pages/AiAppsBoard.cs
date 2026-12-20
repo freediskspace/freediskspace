@@ -24,7 +24,7 @@ internal sealed class AiAppRow
     public AiProject? Project { get; init; }
     public AiSession? Session { get; init; }
     public AiPart? Part { get; init; }
-    /// <summary>"Not tied to a session".</summary>
+    /// <summary>"Not tied to a chat".</summary>
     public bool IsShared { get; init; }
     public bool CanOpen { get; init; }
     public bool IsOpen { get; init; }
@@ -32,8 +32,19 @@ internal sealed class AiAppRow
     public long Bytes => Part?.Bytes ?? Session?.Bytes ?? Project?.Bytes ?? (IsShared ? App.Shared.Sum(p => p.Bytes) : App.Bytes);
 
     /// <summary>The visible rows. A search opens whatever holds a match.</summary>
-    internal static List<AiAppRow> Rows(IReadOnlyList<AiAppStorage> apps, IReadOnlySet<string> open, string query = "", Sort sort = Sort.Size)
+    /// <param name="only">The chats a button above the list stands for, and nothing else.</param>
+    internal static List<AiAppRow> Rows(IReadOnlyList<AiAppStorage> apps, IReadOnlySet<string> open, string query = "", Sort sort = Sort.Size, IReadOnlySet<string>? only = null)
     {
+        if (only is not null)
+        {
+            var left = apps.Select(a => a with
+            {
+                Shared = [],
+                Projects = a.Projects.Select(p => p with { Parts = [], Sessions = p.Sessions.Where(s => only.Contains($"{a.Id}/s/{s.Id}")).ToList() })
+                    .Where(p => p.Sessions.Count > 0).ToList(),
+            }).Where(a => a.Projects.Count > 0).ToList();
+            return Rows(left, left.SelectMany(a => a.Projects.Select(p => $"{a.Id}/p/{p.Id}").Append(a.Id)).ToHashSet(), query, sort);
+        }
         string wanted = query.Trim();
         bool hit(string? text) => text?.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) == true;
         var rows = new List<AiAppRow>();
@@ -55,7 +66,7 @@ internal sealed class AiAppRow
             rows.Add(new AiAppRow { Id = app.Id, Level = 0, App = app, CanOpen = app.Projects.Count + app.Shared.Count > 0, IsOpen = appOpen });
             if (!appOpen) continue;
 
-            // Groups under the app. Sorted by size, "Not tied to a session" takes its place
+            // Groups under the app. Sorted by size, "Not tied to a chat" takes its place
             // among the projects; otherwise it comes last.
             var groups = new List<(long Bytes, List<AiAppRow> Rows)>();
             foreach (var (project, sessions, parts) in Ordered(projects, sort, p => p.Project.Bytes, p => p.Project.LastUsedUtc, p => p.Project.Name))
@@ -105,7 +116,7 @@ internal sealed class AiAppRow
     internal static string ProjectName(AiProject project, string? home = null) =>
         string.Equals(project.Path, home ?? UserFolders.Home, StringComparison.OrdinalIgnoreCase) ? "Home folder" : Dialogs.SafeDisplay(project.Name);
 
-    internal string Name(bool hidden) => Part?.Name ?? (Session is { } s ? Title(s, hidden) : Project is { } p ? ProjectName(p) : IsShared ? "Not tied to a session" : App.Name);
+    internal string Name(bool hidden) => Part?.Name ?? (Session is { } s ? Title(s, hidden) : Project is { } p ? ProjectName(p) : IsShared ? "Not tied to a chat" : App.Name);
 
     internal string Detail
     {
@@ -141,6 +152,14 @@ internal sealed class AiAppRow
         return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 31 ? $"{days} d" : days < 365 ? $"{days / 30} mo" : $"{days / 365} y";
     }
 
+    /// <summary>The same search as the list's, for one chat on the map.</summary>
+    internal static bool Hit(AiChat chat, string query)
+    {
+        string wanted = query.Trim();
+        return wanted.Length == 0 || chat.Session.Id.StartsWith(wanted, StringComparison.OrdinalIgnoreCase)
+            || new[] { chat.AppName, chat.ProjectName, chat.ProjectPath, chat.Session.Title }.Any(t => t?.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) == true);
+    }
+
     internal static string Count(int n, string noun) => $"{n:N0} {noun}{(n == 1 ? "" : "s")}";
 
     /// <summary>A project's sessions as one line each kind, then what belongs to the project.</summary>
@@ -155,58 +174,41 @@ internal sealed class AiAppRow
 }
 
 /// <summary>
-/// Developer › AI apps (issue #96; Mac: AIAppsList and AIAppsInspector): what Claude, Codex and
-/// Cursor keep, by project and session. Only a Claude session can be added to the basket, one at
-/// a time and never by itself.
+/// AI apps as a list, and the side panel (issue #96; Mac: AIAppsList and AIAppsInspector): everything
+/// Claude, Codex and Cursor keep, by project and chat, with what isn't a chat too.
 /// </summary>
 internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
 {
     private static ScanModel Model => ScanModel.Shared;
 
-    private readonly HashSet<string> _open = [];
     private readonly ScrollMemory _scroll = new();
-    private AiAppRow.Sort _sort = AiAppRow.Sort.Size;
-    private object? _openedFor;
     private LazyRows? _list;
     private List<AiAppRow> _rows = [];
 
-    public string Query { get; set; } = "";
-    public string? Selection { get; private set; }
+    /// <summary>The rows that are open.</summary>
+    public HashSet<string> Open { get; } = [];
+    public string? Selection { get; set; }
     public bool HidesTitles { get; private set; } = AppSettings.Load().HideAiTitles;
-
-    /// <summary>The biggest app starts open, and it is selected.</summary>
-    private void OpenBiggest(IReadOnlyList<AiAppStorage> apps)
-    {
-        if (ReferenceEquals(_openedFor, apps) || apps.Count == 0) return;
-        bool first = _openedFor is null;
-        _openedFor = apps;
-        if (!first) return;   // a rescan keeps what was open
-        _open.Add(apps[0].Id);
-        Selection = apps[0].Id;
-        if (Harness.AiState != "open" || apps[0].Projects.FirstOrDefault() is not { } project) return;
-        _open.UnionWith([$"{apps[0].Id}/p/{project.Id}", $"{apps[0].Id}/shared"]);
-        if (project.Sessions.FirstOrDefault() is { } session) Selection = $"{apps[0].Id}/s/{session.Id}";
-    }
 
     // ---- The list ----
 
-    public FrameworkElement List(IReadOnlyList<AiAppStorage>? apps, Rd.WidthClass width)
+    public FrameworkElement List(IReadOnlyList<AiAppStorage> apps, Rd.WidthClass width, string query, AiAppRow.Sort sort, IReadOnlySet<string>? only)
     {
         _list = null;
-        if (apps is null) return DeveloperBoardPage.LoadingState("Reading AI apps…", "");
-        if (apps.Count == 0)
-            return DeveloperBoardPage.EmptyState("bubble.left", "No AI apps in this scan", "freedisk.space looks for Claude, Codex and Cursor in your home folder.", dusty: true);
-        OpenBiggest(apps);
-        _rows = AiAppRow.Rows(apps, _open, Query, _sort);
+        _rows = AiAppRow.Rows(apps, Open, query, sort, only);
         bool compact = width == Rd.WidthClass.Compact;
         var dock = new DockPanel();
-        var controls = Controls(apps, compact);
-        controls.Margin = new Thickness(0, 0, 0, 10);
-        DockPanel.SetDock(controls, Dock.Top);
-        dock.Children.Add(controls);
+        if (apps.SelectMany(a => a.OutsideScan).ToList() is { Count: > 0 } outside)
+        {
+            var missing = Rd.Text(outside.Count == 1 ? "Not in this scan: " + CanonicalPath.DisplayPath(outside[0]) : $"{outside.Count} AI folders are outside this scan", 12, null, "RdInk3");
+            missing.Margin = new Thickness(0, 8, 0, 0);
+            missing.ToolTip = string.Join("\n", outside);
+            DockPanel.SetDock(missing, Dock.Bottom);
+            dock.Children.Add(missing);
+        }
         if (_rows.Count == 0)
         {
-            dock.Children.Add(DeveloperBoardPage.EmptyState("magnifyingglass", "Nothing matches", "Search looks at project names, session titles and folders."));
+            dock.Children.Add(DeveloperBoardPage.EmptyState("magnifyingglass", "Nothing matches", "Search looks at project names, chat titles and folders."));
             return dock;
         }
         double largest = Math.Max(1, apps[0].Bytes);
@@ -219,12 +221,8 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         return dock;
     }
 
-    private FrameworkElement Controls(IReadOnlyList<AiAppStorage> apps, bool compact)
+    public FrameworkElement HideTitles()
     {
-        var dock = new DockPanel();
-        var sort = ListKit.Dropdown("Sort", AiAppRow.Sorts, _sort, AiAppRow.SortTitle, s => { _sort = s; rebuild(); });
-        DockPanel.SetDock(sort, Dock.Left);
-        dock.Children.Add(sort);
         var hide = new CheckBox { IsChecked = HidesTitles, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
         System.Windows.Automation.AutomationProperties.SetName(hide, "Hide titles");
         System.Windows.Automation.AutomationProperties.SetAutomationId(hide, "ai-hide-titles");
@@ -233,26 +231,18 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         label.Margin = new Thickness(6, 0, 0, 0);
         label.Cursor = Cursors.Hand;
         label.MouseLeftButtonUp += (_, _) => SetHidden(!HidesTitles);
-        var both = new StackPanel
+        return new StackPanel
         {
-            Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "Shows session numbers instead of titles, for screenshots and shared screens.",
+            Orientation = Orientation.Horizontal, ToolTip = "Shows chat numbers instead of titles, for screenshots and shared screens.",
+            Children = { hide, label },
         };
-        both.Children.Add(hide);
-        both.Children.Add(label);
-        DockPanel.SetDock(both, Dock.Left);
-        dock.Children.Add(both);
-        var outside = apps.SelectMany(a => a.OutsideScan).ToList();
-        if (!compact && outside.Count > 0)
-        {
-            var missing = Rd.Text(outside.Count == 1 ? "Not in this scan: " + CanonicalPath.DisplayPath(outside[0]) : $"{outside.Count} AI folders are outside this scan", 12, null, "RdInk3");
-            missing.HorizontalAlignment = HorizontalAlignment.Right;
-            missing.Margin = new Thickness(8, 0, 0, 0);
-            missing.ToolTip = string.Join("\n", outside);
-            dock.Children.Add(missing);
-        }
-        else dock.Children.Add(new Border());
-        return dock;
+    }
+
+    /// <summary>Shows a chat's file in File Explorer.</summary>
+    public void Reveal(IReadOnlyList<AiAppStorage> apps, string id)
+    {
+        var everything = apps.SelectMany(a => a.Projects.Select(p => $"{a.Id}/p/{p.Id}").Append(a.Id)).ToHashSet();
+        if (AiAppRow.Rows(apps, everything).Find(r => r.Id == id) is { } row && MainPath(row) is { } path) Explorer.Reveal(path);
     }
 
     private void SetHidden(bool hidden)
@@ -375,7 +365,7 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
     private void Toggle(AiAppRow row)
     {
         if (!row.CanOpen) return;
-        if (!_open.Remove(row.Id)) _open.Add(row.Id);
+        if (!Open.Remove(row.Id)) Open.Add(row.Id);
         Selection = row.Id;
         rebuild();
         FocusSelected();
@@ -425,8 +415,8 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         }
         else if (row.Session is { } session)
         {
-            Head(parts, $"Session in {app.Name}", name, row.Project?.Path, row.Bytes);
-            parts.Add(DeveloperBoardPage.Facts([("Last used", LastUsed(session.LastUsedUtc)), ("Helpers", session.HelperCount.ToString("N0")), ("Session", session.Id[..8])]));
+            Head(parts, $"Chat in {app.Name}", name, row.Project?.Path, row.Bytes);
+            parts.Add(DeveloperBoardPage.Facts([("Last used", LastUsed(session.LastUsedUtc)), ("Helpers", session.HelperCount.ToString("N0")), ("Session ID", session.Id[..8])]));
             parts.Add(Fills(session.Parts));
             parts.Add(Note("If you remove it", app.Id == "claude"
                 ? "It goes to the Recycle Bin with all its parts, and Put Back brings it back. Once the Recycle Bin is emptied, the conversation is gone. Your project’s own files are not in here."
@@ -435,7 +425,7 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         else if (row.Project is { } project)
         {
             Head(parts, $"Project in {app.Name}", name, project.Path, row.Bytes);
-            parts.Add(DeveloperBoardPage.Facts([("Sessions", project.Sessions.Count.ToString("N0")), ("Last used", LastUsed(project.LastUsedUtc))]));
+            parts.Add(DeveloperBoardPage.Facts([("Chats", project.Sessions.Count.ToString("N0")), ("Last used", LastUsed(project.LastUsedUtc))]));
             parts.Add(Fills(AiAppRow.Combined(project)));
             if (project.Place == AiProjectPlace.Missing)
                 parts.Add(Note("The project folder is gone", "It was moved, renamed or deleted, or its disk isn’t connected. The conversations are still here."));
@@ -449,9 +439,9 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         {
             Head(parts, "AI app", name, null, row.Bytes);
             parts.Add(DeveloperBoardPage.Facts(app is { ListsSessions: true, SessionsNotRecognised: false }
-                ? [("Sessions", app.SessionCount.ToString("N0")), ("Projects", app.Projects.Count.ToString("N0")),
-                   ("Sessions hold", ByteFormat.Format(app.Projects.SelectMany(p => p.Sessions).Sum(s => s.Bytes)))]
-                : [("Sessions", "Not listed")]));
+                ? [("Chats", app.SessionCount.ToString("N0")), ("Projects", app.Projects.Count.ToString("N0")),
+                   ("Chats hold", ByteFormat.Format(app.Projects.SelectMany(p => p.Sessions).Sum(s => s.Bytes)))]
+                : [("Chats", "Not listed")]));
             var (title, body) = AppNote(app);
             parts.Add(Note(title, body));
             if (app.OutsideScan.Count > 0)
@@ -475,11 +465,11 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
 
     internal static (string Title, string Body) AppNote(AiAppStorage app) =>
         app.SessionsNotRecognised
-            ? ("This version isn’t recognised yet", "The session files look different from what freedisk.space knows, so only folder sizes are shown.")
+            ? ("This version isn’t recognised yet", "The chat files look different from what freedisk.space knows, so only folder sizes are shown.")
         : app.Id == "claude"
-            ? ("One session at a time", "Choose a session to add it to the basket. Worktrees, memory and everything else here only show their size.")
+            ? ("One chat at a time", "Choose a chat to add it to the basket. Worktrees, memory and everything else here only show their size.")
         : app.ListsSessions
-            ? ("Only showing", "Codex keeps its own list of sessions, and moving a file away would leave that list wrong. Delete sessions in Codex itself.")
+            ? ("Only showing", "Codex keeps its own list of chats, and moving a file away would leave that list wrong. Delete chats in Codex itself.")
             : ("Chats share one file", $"{app.Name} keeps every chat in one database, so they can’t be sized one by one. Removing chats there doesn’t shrink the file.");
 
     /// <summary>Only Claude's: Codex keeps rows in its databases that moving a file would leave behind (issue #81).</summary>
@@ -492,13 +482,13 @@ internal sealed class AiAppsBoard(Action rebuild, Action showInspector)
         {
             button = Rd.SecondaryButton(running ? "Open in Claude" : "In the basket", null, fullWidth: true);
             button.IsEnabled = false;
-            button.ToolTip = running ? "Close this session in Claude first." : "Open the basket to review it.";
+            button.ToolTip = running ? "Close this chat in Claude first." : "Open the basket to review it.";
             ToolTipService.SetShowOnDisabled(button, true);
         }
         else
         {
             button = Rd.AccentButton($"Add {ShellFormat.HeroBytes(session.Bytes)} to basket", () => _ = Model.StageSessionAsync(session), large: true, fullWidth: true);
-            button.ToolTip = "Adds every part of this session. Nothing moves until you confirm in the basket.";
+            button.ToolTip = "Adds every part of this chat. Nothing moves until you confirm in the basket.";
         }
         System.Windows.Automation.AutomationProperties.SetAutomationId(button, "ai-add-session");
         return button;

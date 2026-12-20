@@ -413,7 +413,7 @@ public sealed class ScanModel : ViewModelBase
     public IReadOnlyList<AiAppStorage>? AiApps =>
         _aiApps is { } a && ReferenceEquals(a.Tree, _tree) && ReferenceEquals(a.Totals, _totals) ? a.Apps : null;
 
-    /// <summary>Groups them off the UI thread, once per scan and size basis, when the tab first asks.</summary>
+    /// <summary>Groups them off the UI thread, once per scan and size basis, when the page first asks.</summary>
     public async void BuildAiApps(Action ready)
     {
         if (_tree is not { } tree || _rootPath is not { } root || _totals.Length != tree.Count || AiApps is not null) return;
@@ -425,10 +425,11 @@ public sealed class ScanModel : ViewModelBase
         catch { apps = []; }
         _buildingAiApps = null;
         if (ReferenceEquals(tree, _tree) && ReferenceEquals(totals, _totals)) _aiApps = (tree, totals, apps);
+        OnPropertyChanged(nameof(AiApps));   // the sidebar's figure
         ready();
     }
 
-    /// <summary>Claude sessions open right now, refreshed while the AI apps tab shows.</summary>
+    /// <summary>Claude sessions open right now, refreshed while the AI apps page shows.</summary>
     public ClaudeSessions.Live LiveClaudeSessions { get; private set; } = ClaudeSessions.Live.Nothing;
 
     /// <summary>True when something opened or closed since the last look.</summary>
@@ -438,17 +439,6 @@ public sealed class ScanModel : ViewModelBase
         if (live.SameAs(LiveClaudeSessions)) return false;
         LiveClaudeSessions = live;
         return true;
-    }
-
-    /// <summary>The Developer tab to open next, asked for from Ctrl+K.</summary>
-    public string? RequestedDeveloperTab { get; set; }
-    public event Action? DeveloperTabRequested;
-
-    public void ShowDeveloperTab(string tab)
-    {
-        RequestedDeveloperTab = tab;
-        ShowPage("Developer Storage");
-        DeveloperTabRequested?.Invoke();   // it may be the page already showing
     }
 
     /// <summary>Raised by pages/inspector to switch the main navigation (e.g. "View in File Browser").</summary>

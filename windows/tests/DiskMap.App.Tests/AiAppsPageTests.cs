@@ -94,8 +94,8 @@ public class AiAppsPageTests
     public void WordsForEachRow()
     {
         var rows = Rows(["claude", Kite, "cursor"]);
-        Assert.Equal("3 sessions in 2 projects", rows[0].Detail);
-        Assert.Equal("1 session · project folder is gone", rows.Single(r => r.Id == Shed).Detail);
+        Assert.Equal("3 chats in 2 projects", rows[0].Detail);
+        Assert.Equal("1 chat · project folder is gone", rows.Single(r => r.Id == Shed).Detail);
         Assert.Equal("By folder", rows.Single(r => r.Id == "cursor").Detail);
         Assert.Equal("Never moved", rows.Single(r => r.Part?.Name == "Chat database").Trailing);
         Assert.Equal("Home folder", AiAppRow.ProjectName(new AiProject(@"c:\users\ME", AiProjectPlace.Folder, [], []), home: @"C:\Users\me"));
@@ -105,11 +105,26 @@ public class AiAppsPageTests
         Assert.Equal("Chats share one file", AiAppsBoard.AppNote(Apps()[1]).Title);
     }
 
+    /// <summary>A button above the list leaves only its chats, opened, without the other parts.</summary>
     [Fact]
-    public void TheTabIsThereAndOpensFromThePalette()
+    public void AButtonLeavesOnlyItsChatsInTheList()
     {
-        Assert.Contains(DeveloperBoardPage.Tab.AiApps, DeveloperBoardPage.PrimaryTabs);
-        Assert.Equal("AI apps", DeveloperBoardPage.TabTitle(DeveloperBoardPage.Tab.AiApps));
+        var only = new HashSet<string> { "claude/s/cccccccc-3" };
+        Assert.Equal(["claude", Shed, "claude/s/cccccccc-3"], AiAppRow.Rows(Apps(), new HashSet<string>(), only: only).Select(r => r.Id));
+        Assert.Empty(AiAppRow.Rows(Apps(), new HashSet<string>(), "kite", only: only));
+        Assert.Empty(AiAppRow.Rows(Apps(), new HashSet<string>(), only: new HashSet<string>()));
+    }
+
+    /// <summary>The map's search finds what the list's does, and its ids are the list's.</summary>
+    [Fact]
+    public void TheMapSearchesLikeTheList()
+    {
+        var chats = AiChat.All(Apps());
+        foreach (string query in new[] { "", "roof", "kite", "claude", "BBBB", @"users\me\shed", "nothing like this" })
+        {
+            var onMap = chats.Where(c => AiAppRow.Hit(c, query)).Select(c => c.Id).Order();
+            Assert.Equal(onMap, Rows(["claude", "cursor", Kite, Shed], query).Where(r => r.Session is not null).Select(r => r.Id).Order());
+        }
     }
 
     // ---- The real page ----
@@ -154,32 +169,29 @@ public class AiAppsPageTests
         Environment.SetEnvironmentVariable("DISKMAP_SHOT", "on");
         Environment.SetEnvironmentVariable("DISKMAP_DETERMINISTIC", "1");
         Environment.SetEnvironmentVariable("DISKMAP_SIZE_BASIS", "logical");
-        Environment.SetEnvironmentVariable("DISKMAP_DEV_TAB", "AiApps");
         // Never the real settings, history or scan cache of whoever runs this.
         Assert.StartsWith(output, UserFolders.StateDirectory, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(home, UserFolders.Home);
         var model = ScanModel.Shared;
         App.ApplyTheme(false);
         Wait(model.ScanAsync(home));
-        foreach (var (name, dark, size, open) in new[]
-                 { ("ai-light", false, "1440x900", false), ("ai-open-light", false, "1440x900", true), ("ai-open-dark", true, "1440x900", true), ("ai-narrow", false, "900x700", true) })
+        foreach (var (name, dark, size, list) in new[]
+                 { ("ai-map-light", false, "1280x800", false), ("ai-map-dark", true, "1440x900", false), ("ai-map-narrow", false, "900x640", false), ("ai-list-dark", true, "1280x800", true) })
         {
             App.ApplyTheme(dark);
             Environment.SetEnvironmentVariable("DISKMAP_SIZE", size);
-            Environment.SetEnvironmentVariable("DISKMAP_AI_STATE", open ? "open" : null);
-            var page = new DeveloperBoardPage();
+            Environment.SetEnvironmentVariable("DISKMAP_AI_STATE", list ? "list" : null);
+            var page = new AiAppsPage();
             var window = Show(page, size);
             _texts = () => Descendants(page).OfType<TextBlock>().Select(t => t.Text).Take(30);
-            Until(() => Find(page, "ai-apps-list") is not null, "the list");
+            Until(() => Find(page, list ? "ai-apps-list" : "ai-apps-map") is not null, "the page");
             Settle();
             Save(page, Path.Combine(output, name + ".png"));
-            var rows = Descendants(page).OfType<ListRow>().Select(AutomationProperties.GetName).ToList();
-            Assert.StartsWith("Claude, ", rows[0]);
-            if (open)
-            {
-                Assert.Contains(rows, r => r.StartsWith("Water the plants, "));
-                Assert.NotNull(Find(page, "ai-add-session"));
-            }
+            Assert.NotNull(Find(page, "ai-filter-unopened"));
+            Assert.NotNull(Find(page, "ai-add-session"));
+            var names = Descendants(page).OfType<Button>().Select(AutomationProperties.GetName).ToList();
+            Assert.Contains(names, n => n.StartsWith("Water the plants, "));
+            if (!list) WalkTheMap(page);
             window.Dispose();
         }
 
@@ -198,6 +210,32 @@ public class AiAppsPageTests
         Save((FrameworkElement)basket.Content, Path.Combine(output, "basket-light.png"));
         basket.Close();
         app.Shutdown();
+    }
+
+    /// <summary>Presses what a person would: a button, a chat, a project, back, and a block of folded chats.</summary>
+    private static void WalkTheMap(AiAppsPage page)
+    {
+        static void press(DependencyObject? button)
+        {
+            Assert.NotNull(button);
+            ((Button)button).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Settle();
+        }
+        Button? named(string start) => Descendants(page).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b).StartsWith(start));
+        string panel() => string.Join(" ", Descendants(page).OfType<TextBlock>().Select(t => t.Text));
+
+        press(named("Count the bees, "));
+        Assert.Contains("Chat in Claude", panel());
+        Assert.Equal("Selected", AutomationProperties.GetItemStatus(named("Count the bees, ")!));
+        press(Find(page, "ai-filter-biggest"));
+        Assert.Equal("On", AutomationProperties.GetItemStatus(Find(page, "ai-filter-biggest")!));
+        Assert.EndsWith(", lit up", AutomationProperties.GetName(named("Water the plants, ")!));
+        press(named("garden · Claude, "));
+        Assert.Null(named("webapp · Claude, "));
+        press(named("All projects"));
+        Assert.NotNull(named("webapp · Claude, "));
+        press(Find(page, "ai-filter-biggest"));   // off again: nothing is lit
+        Assert.DoesNotContain("lit up", AutomationProperties.GetName(named("Water the plants, ")!));
     }
 
     /// <summary>The page in a bare window of its own: an ordinary one is cut to the screen, and CI's is small.</summary>
