@@ -70,13 +70,13 @@ public class AiAppsPageTests
     {
         var one = Session("aaaaaaaa-1", "Private words", 1, 1);
         Assert.Equal("Private words", AiAppRow.Title(one, hidden: false));
-        Assert.Equal("Session aaaaaaaa", AiAppRow.Title(one, hidden: true));
+        Assert.Equal("Chat aaaaaaaa", AiAppRow.Title(one, hidden: true));
         // The basket says the same, and its records never have the title.
-        CleanupQueue.StagedItem item(string path) => new() { Path = path, Size = 10, Reason = "Claude sessions", Group = Group };
+        CleanupQueue.StagedItem item(string path) => new() { Path = path, Size = 10, Reason = "Claude chats", Group = Group };
         var entry = CleanupQueue.Entries([item(@"C:\a\1"), item(@"C:\a\2"), new() { Path = @"C:\b.iso", Size = 1, Reason = "x" }]);
         Assert.Equal(2, entry.Count);
         Assert.Equal("Private words", BasketWindow.NameOf(entry[0], hidesTitles: false));
-        Assert.Equal("Claude session aaaaaaaa", BasketWindow.NameOf(entry[0], hidesTitles: true));
+        Assert.Equal("Claude chat aaaaaaaa", BasketWindow.NameOf(entry[0], hidesTitles: true));
         Assert.Equal("b.iso", BasketWindow.NameOf(entry[1], hidesTitles: true));
         string words = BasketWindow.ConfirmMessage(entry.SelectMany(e => e.Items).ToList(), CleanupQueue.ReclaimEstimate.Empty);
         Assert.StartsWith("Moves 2 items to the Recycle Bin", words);
@@ -85,10 +85,10 @@ public class AiAppsPageTests
         var outcome = BasketWindow.DescribeCommit(new CleanupQueue.CommitReport(
             entry[0].Items.Select(i => new CleanupQueue.CommitEntry(i, null, false, 10)).ToList(), 20, false), null, 0);
         Assert.Equal("1 item moved to the Recycle Bin", outcome.Headline);
-        Assert.Equal(["Moved Claude session aaaaaaaa"], outcome.Details);
+        Assert.Equal(["Moved Claude chat aaaaaaaa"], outcome.Details);
     }
 
-    private static readonly CleanupQueue.Group Group = new("Private words", "Claude session aaaaaaaa", "You can’t reopen this session.");
+    private static readonly CleanupQueue.Group Group = new("Private words", "Claude chat aaaaaaaa", "You can’t reopen this chat.");
 
     [Fact]
     public void WordsForEachRow()

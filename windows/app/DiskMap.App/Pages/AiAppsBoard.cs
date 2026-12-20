@@ -100,7 +100,7 @@ internal sealed class AiAppRow
 
     /// <summary>A session's name on screen. Hidden titles show the start of the id.</summary>
     internal static string Title(AiSession session, bool hidden) =>
-        hidden || session.Title is not { } title ? $"Session {session.Id[..8]}" : Dialogs.SafeDisplay(title);
+        hidden || session.Title is not { } title ? $"Chat {session.Id[..8]}" : Dialogs.SafeDisplay(title);
 
     internal static string ProjectName(AiProject project, string? home = null) =>
         string.Equals(project.Path, home ?? UserFolders.Home, StringComparison.OrdinalIgnoreCase) ? "Home folder" : Dialogs.SafeDisplay(project.Name);
@@ -115,7 +115,7 @@ internal sealed class AiAppRow
             if (Session is { } session) return session.HelperCount > 0 ? Count(session.HelperCount, "helper") : "";
             if (Project is { } project)
                 return Count(project.Sessions.Count, "session") + (project.Place == AiProjectPlace.Missing ? " · project folder is gone" : "");
-            if (App.SessionsNotRecognised) return "Session format not recognised";
+            if (App.SessionsNotRecognised) return "Chat format not recognised";
             return App.ListsSessions ? $"{Count(App.SessionCount, "session")} in {Count(App.Projects.Count, "project")}" : "By folder";
         }
     }

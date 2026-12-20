@@ -400,7 +400,7 @@ internal sealed class AiAppBuilder(AiAppRule rule, TreeIndex index)
             string owner = top(helper.Id);
             if (owner == helper.Id || !owners.TryGetValue(owner, out var entry)) continue;
             foreach (var part in helper.Parts.Concat(_joined.TryGetValue(helper.Id, out var joined) ? joined.Sorted() : []))
-                entry.Parts.Add(AiPart.Helpers, part.Advice, "Work done by helper agents in this session.", part.Bytes, part.Nodes);
+                entry.Parts.Add(AiPart.Helpers, part.Advice, "Work done by helper agents in this chat.", part.Bytes, part.Nodes);
             entry.Helpers++;
             if (helper.LastUsedUtc is { } date && (entry.Last is not { } last || date > last)) entry.Last = date;
             owners[owner] = entry;
@@ -421,7 +421,7 @@ internal sealed class AiAppBuilder(AiAppRule rule, TreeIndex index)
             foreach (var g in groups.Values)
                 if (g.Path is { } path && index.NodeAt([.. RealPath.Segments(path), ".claude", "worktrees"]) is { } node && index.Bytes(node) > 0
                     && !index.Tree.AncestorIds(node).Any(roots.Contains))
-                    g.Parts.Add("Worktrees", CleanupAdvice.Warn, "Copies of this project that sessions worked in. They can hold work saved nowhere else.", index.Bytes(node), [node]);
+                    g.Parts.Add("Worktrees", CleanupAdvice.Warn, "Copies of this project that chats worked in. They can hold work saved nowhere else.", index.Bytes(node), [node]);
         return groups.Values
             .Select(g => new AiProject(g.Path, AiPaths.PlaceOf(g.Path),
                 g.Sessions.OrderByDescending(s => s.Bytes).ThenBy(s => s.Id, StringComparer.Ordinal).ToList(), g.Parts.Sorted()))

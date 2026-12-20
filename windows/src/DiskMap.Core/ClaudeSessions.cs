@@ -161,12 +161,12 @@ public static class ClaudeSessions
         if (ids.Count == 0) return null;
         var live = WhatIsOpen(home);
         if (ids.Overlaps(live.Ids))
-            return ids.Count > 1 ? "Holds a session that is open in Claude. Close it first." : "This session is open in Claude. Close it first.";
-        if (!live.IsCertain) return "Claude is running and freedisk.space can’t tell which session is open. Quit Claude first.";
+            return ids.Count > 1 ? "Holds a chat that is open in Claude. Close it first." : "This chat is open in Claude. Close it first.";
+        if (!live.IsCertain) return "Claude is running and freedisk.space can’t tell which chat is open. Quit Claude first.";
         foreach (string id in ids)
             foreach (string chat in FilesOf(id, home).TakeWhile(p => IsChat(p, id)))
                 if (DateTime.UtcNow - File.GetLastWriteTimeUtc(chat) < Recent)
-                    return "This session changed a moment ago. Try again in a few minutes.";
+                    return "This chat changed a moment ago. Try again in a few minutes.";
         return null;
     }
 

@@ -46,8 +46,8 @@ struct HistoryPageTests {
         func item(_ name: String, _ bytes: Int64, group: String? = nil) -> CleanupRecord.Item {
             .init(originalPath: "/h/\(name)", trashedPath: "/t/\(name)", bytes: bytes, group: group)
         }
-        let record = CleanupRecord(date: Date(), items: [item("a.jsonl", 5, group: "Claude session a"), item("b.zip", 3), item("a", 4, group: "Claude session a")])
-        #expect(record.rows.map(\.name) == ["Claude session a", "b.zip"])
+        let record = CleanupRecord(date: Date(), items: [item("a.jsonl", 5, group: "Claude chat a"), item("b.zip", 3), item("a", 4, group: "Claude chat a")])
+        #expect(record.rows.map(\.name) == ["Claude chat a", "b.zip"])
         #expect(record.rows.map(\.bytes) == [9, 3])
         var entry = CleanupHistory.Entry(number: 1, record: record)
         #expect(HistoryView.state(of: record.rows[0], in: entry) { $0 == "/t/a" } == .inTrash, "part of it can still come back")

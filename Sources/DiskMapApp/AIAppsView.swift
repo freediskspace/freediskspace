@@ -9,7 +9,7 @@ struct AIAppRow: Identifiable, Equatable {
         case app(AIAppStorage)
         case project(AIProject, app: String)
         case session(AISession, project: AIProject, app: String)
-        /// "Not tied to a session".
+        /// "Not tied to a chat".
         case shared(AIAppStorage)
         case part(AIPart, owner: String)
     }
@@ -41,8 +41,31 @@ struct AIAppRow: Identifiable, Equatable {
         }
     }
 
-    /// The visible rows. A search opens whatever holds a match.
-    static func rows(_ apps: [AIAppStorage], open: Set<String>, query: String = "", sort: Sort = .size) -> [AIAppRow] {
+    /// The same search as the list's, for one chat on the map.
+    static func hit(_ chat: AIChat, _ query: String) -> Bool {
+        let wanted = query.trimmingCharacters(in: .whitespaces)
+        return wanted.isEmpty || chat.session.id.hasPrefix(wanted.lowercased())
+            || [chat.appName, chat.projectName, chat.projectID, chat.session.title].contains { $0?.localizedCaseInsensitiveContains(wanted) == true }
+    }
+
+    /// The visible rows. A search opens whatever holds a match. `only`: the
+    /// chats a button above the list stands for, and nothing else.
+    static func rows(_ apps: [AIAppStorage], open: Set<String>, query: String = "", sort: Sort = .size, only: Set<String>? = nil) -> [AIAppRow] {
+        if let only {
+            let left: [AIAppStorage] = apps.compactMap { app in
+                var app = app
+                app.shared = []
+                app.projects = app.projects.compactMap { project in
+                    var project = project
+                    project.parts = []
+                    project.sessions.removeAll { !only.contains("\(app.id)/s/\($0.id)") }
+                    return project.sessions.isEmpty ? nil : project
+                }
+                return app.projects.isEmpty ? nil : app
+            }
+            let groups = left.flatMap { app in app.projects.map { "\(app.id)/p/\($0.id)" } }
+            return rows(left, open: Set(left.map(\.id) + groups), query: query, sort: sort)
+        }
         let wanted = query.trimmingCharacters(in: .whitespaces)
         func hit(_ text: String?) -> Bool { text?.localizedCaseInsensitiveContains(wanted) == true }
         var rows: [AIAppRow] = []
@@ -61,7 +84,7 @@ struct AIAppRow: Identifiable, Equatable {
             rows.append(AIAppRow(id: app.id, level: 0, kind: .app(app), canOpen: !(app.projects.isEmpty && app.shared.isEmpty), isOpen: appOpen))
             guard appOpen else { continue }
 
-            // Groups under the app. Sorted by size, "Not tied to a session"
+            // Groups under the app. Sorted by size, "Not tied to a chat"
             // takes its place among the projects; otherwise it comes last.
             var groups: [(bytes: Int64, rows: [AIAppRow])] = []
             for (project, sessions, parts) in projects.sorted(by: { ordered($0.project, $1.project, sort) }) {
@@ -126,7 +149,7 @@ struct AIAppRow: Identifiable, Equatable {
 
     /// A session's name on screen. Hidden titles show the start of the id.
     static func title(_ session: AISession, hidden: Bool) -> String {
-        guard !hidden, let title = session.title else { return "Session \(session.id.prefix(8))" }
+        guard !hidden, let title = session.title else { return "Chat \(session.id.prefix(8))" }
         return title
     }
 
@@ -149,75 +172,30 @@ struct AIAppRow: Identifiable, Equatable {
     }
 }
 
-/// Developer › AI apps (issue #73): what Claude, Codex and Cursor keep, by
-/// project and session. Only a Claude session can be added to the basket, one
-/// at a time and never by itself (issue #79).
+/// AI apps as a list: everything Claude, Codex and Cursor keep, by project and
+/// chat, with what isn't a chat too.
 struct AIAppsList: View {
     @ObservedObject var model: ScanModel
     @Binding var selection: String?
-    @Binding var query: String
-    @Binding var hidesTitles: Bool
+    @Binding var open: Set<String>
+    var sort: AIAppRow.Sort
+    var query: String
+    var only: Set<String>?
+    var hidesTitles: Bool
     var compact: Bool
-
-    @State private var open: Set<String> = []
-    @State private var openedOnce = false
-    @State private var sort: AIAppRow.Sort = .size
 
     private var apps: [AIAppStorage] { model.cachedAIApps }
 
     var body: some View {
-        Group {
-            if apps.isEmpty {
-                DiskMapEmptyState(symbol: "sparkles", title: "No AI apps in this scan",
-                                  message: "freedisk.space looks for Claude, Codex and Cursor in your home folder.", dusty: .curious)
+        let rows = AIAppRow.rows(apps, open: open, query: query, sort: sort, only: only)
+        VStack(alignment: .leading, spacing: 8) {
+            if rows.isEmpty {
+                DiskMapEmptyState(symbol: "magnifyingglass", title: "Nothing matches",
+                                  message: "Search looks at project names, chat titles and folders.")
             } else {
-                let rows = AIAppRow.rows(apps, open: open, query: query, sort: sort)
-                VStack(alignment: .leading, spacing: 10) {
-                    controls
-                    if rows.isEmpty {
-                        DiskMapEmptyState(symbol: "magnifyingglass", title: "Nothing matches",
-                                          message: "Search looks at project names, session titles and folders.")
-                    } else {
-                        list(rows)
-                    }
-                }
+                list(rows)
             }
-        }
-        .catalogGate(.aiApps, model: model, title: "Reading AI apps…")
-        .onAppear(perform: openBiggest)
-        .task {
-            // Sessions open and close while the page is up.
-            while !Task.isCancelled {
-                await model.refreshLiveSessions()
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-            }
-        }
-        .onChange(of: model.cachedAIApps) { _, _ in openBiggest() }
-    }
-
-    /// The biggest app starts open, and its biggest project is selected.
-    private func openBiggest() {
-        guard !openedOnce, let first = apps.first else { return }
-        openedOnce = true
-        open = [first.id]
-        if SnapshotHarness.restState == "ai-open", let project = first.projects.first {
-            open.formUnion(["\(first.id)/p/\(project.id)", "\(first.id)/shared"])
-            selection = project.sessions.first.map { "\(first.id)/s/\($0.id)" } ?? first.id
-        } else {
-            selection = first.id
-        }
-    }
-
-    private var controls: some View {
-        HStack(spacing: 10) {
-            ListDropdown(label: "Sort", options: AIAppRow.Sort.allCases, selection: $sort, title: \.title)
-            Toggle("Hide titles", isOn: $hidesTitles)
-                .toggleStyle(.checkbox)
-                .font(DiskMapType.secondary)
-                .help("Shows session numbers instead of titles, for screenshots and shared screens.")
-                .accessibilityIdentifier("ai-hide-titles")
-            Spacer(minLength: 8)
-            if !compact, let missing = outsideLine {
+            if let missing = outsideLine {
                 Text(missing).font(DiskMapType.secondary).foregroundStyle(DiskMapTheme.ink3).lineLimit(1).truncationMode(.middle)
                     .help(apps.flatMap(\.outsideScan).joined(separator: "\n"))
             }
@@ -359,7 +337,7 @@ private struct AIAppRowView: View {
         case .app(let app): return app.name
         case .project(let project, _): return AIAppRow.projectName(project)
         case .session(let session, _, _): return AIAppRow.title(session, hidden: hidesTitles)
-        case .shared: return "Not tied to a session"
+        case .shared: return "Not tied to a chat"
         case .part(let part, _): return part.name
         }
     }
@@ -367,10 +345,10 @@ private struct AIAppRowView: View {
     private var detail: String {
         switch row.kind {
         case .app(let app):
-            if app.sessionsNotRecognised { return "Session format not recognised" }
-            return app.listsSessions ? "\(countLabel(app.sessionCount, "session")) in \(countLabel(app.projects.count, "project"))" : "By folder"
+            if app.sessionsNotRecognised { return "Chat format not recognised" }
+            return app.listsSessions ? "\(countLabel(app.sessionCount, "chat")) in \(countLabel(app.projects.count, "project"))" : "By folder"
         case .project(let project, _):
-            let count = countLabel(project.sessions.count, "session")
+            let count = countLabel(project.sessions.count, "chat")
             return project.place == .missing ? "\(count) · project folder is gone" : count
         case .session(let session, _, _):
             return session.helperCount > 0 ? countLabel(session.helperCount, "helper") : ""
@@ -435,13 +413,13 @@ struct AIAppsInspector: View {
         case .app(let app):
             head("AI app", app.name, nil, app.bytes)
             facts(app.listsSessions && !app.sessionsNotRecognised
-                  ? [("Sessions", app.sessionCount.formatted()), ("Projects", app.projects.count.formatted()),
-                     ("Sessions hold", ByteFormat.string(app.projects.flatMap(\.sessions).reduce(0) { $0 + $1.bytes }))]
-                  : [("Sessions", "Not listed")])
-            note(app.sessionsNotRecognised ? "This version isn’t recognised yet" : app.id == "claude" ? "One session at a time" : app.listsSessions ? "Only showing" : "Chats share one file",
-                 app.sessionsNotRecognised ? "The session files look different from what freedisk.space knows, so only folder sizes are shown."
-                 : app.id == "claude" ? "Choose a session to add it to the basket. Worktrees, memory and everything else here only show their size."
-                 : app.listsSessions ? "Codex keeps its own list of sessions, and moving a file away would leave that list wrong. Delete sessions in Codex itself."
+                  ? [("Chats", app.sessionCount.formatted()), ("Projects", app.projects.count.formatted()),
+                     ("Chats hold", ByteFormat.string(app.projects.flatMap(\.sessions).reduce(0) { $0 + $1.bytes }))]
+                  : [("Chats", "Not listed")])
+            note(app.sessionsNotRecognised ? "This version isn’t recognised yet" : app.id == "claude" ? "One chat at a time" : app.listsSessions ? "Only showing" : "Chats share one file",
+                 app.sessionsNotRecognised ? "The chat files look different from what freedisk.space knows, so only folder sizes are shown."
+                 : app.id == "claude" ? "Choose a chat to add it to the basket. Worktrees, memory and everything else here only show their size."
+                 : app.listsSessions ? "Codex keeps its own list of chats, and moving a file away would leave that list wrong. Delete chats in Codex itself."
                  : "\(app.name) keeps every chat in one database, so they can’t be sized one by one. Removing chats there doesn’t shrink the file.")
             if !app.outsideScan.isEmpty {
                 section("Not in this scan") {
@@ -450,20 +428,20 @@ struct AIAppsInspector: View {
             }
         case .project(let project, let app):
             head("Project in \(app)", AIAppRow.projectName(project), project.path, project.bytes)
-            facts([("Sessions", project.sessions.count.formatted()), ("Last used", lastUsed(AIAppRow.lastUsed(project)))])
+            facts([("Chats", project.sessions.count.formatted()), ("Last used", lastUsed(AIAppRow.lastUsed(project)))])
             fills(Self.combined(project))
             if project.place == .missing {
                 note("The project folder is gone", "It was moved, renamed or deleted, or its disk isn’t connected. The conversations are still here.")
             }
         case .session(let session, let project, let app):
-            head("Session in \(app)", AIAppRow.title(session, hidden: hidesTitles), project.path, session.bytes)
-            facts([("Last used", lastUsed(session.lastUsed)), ("Helpers", session.helperCount.formatted()), ("Session", String(session.id.prefix(8)))])
+            head("Chat in \(app)", AIAppRow.title(session, hidden: hidesTitles), project.path, session.bytes)
+            facts([("Last used", lastUsed(session.lastUsed)), ("Helpers", session.helperCount.formatted()), ("Session ID", String(session.id.prefix(8)))])
             fills(session.parts)
             note("If you remove it", app == "Claude"
                  ? "It goes to the Trash with all its parts, and Put Back brings it back. Once the Trash is emptied, the conversation is gone. Your project’s own files are not in here."
                  : "The conversation would be gone and \(app) couldn’t continue it. Your project’s own files are not in here.")
         case .shared(let app):
-            head("Not tied to a session", app.name, nil, row.bytes)
+            head("Not tied to a chat", app.name, nil, row.bytes)
             fills(app.shared)
         case .part(let part, let owner):
             head(owner, part.name, nil, part.bytes)
@@ -479,7 +457,7 @@ struct AIAppsInspector: View {
     // MARK: Pieces
 
     private func isStaged(_ session: AISession) -> Bool {
-        model.stagedItems.contains { $0.group?.name == "Claude session \(session.id.prefix(8))" }
+        model.stagedItems.contains { $0.group?.name == "Claude chat \(session.id.prefix(8))" }
     }
 
     /// Only Claude's: Codex keeps rows in its databases that moving a file
@@ -493,11 +471,11 @@ struct AIAppsInspector: View {
                 Button(running ? "Open in Claude" : "In the basket") {}
                     .buttonStyle(SecondaryButtonStyle(fullWidth: true))
                     .disabled(true)
-                    .help(running ? "Close this session in Claude first." : "Open the basket to review it.")
+                    .help(running ? "Close this chat in Claude first." : "Open the basket to review it.")
             } else {
                 Button("Add \(ByteFormat.hero(session.bytes)) to basket") { Task { await model.stageSession(session) } }
                     .buttonStyle(AccentButtonStyle(large: true, fullWidth: true, hard: true))
-                    .help("Adds every part of this session. Nothing moves until you confirm in the basket.")
+                    .help("Adds every part of this chat. Nothing moves until you confirm in the basket.")
             }
         }
         .accessibilityIdentifier("ai-add-session")
@@ -604,6 +582,14 @@ struct AIAppsInspector: View {
 
     // MARK: Paths
 
+    static func path(ofChat id: String, model: ScanModel) -> String? {
+        AIChat.all(in: model.cachedAIApps).first { $0.id == id }.flatMap { mainPath($0.session, model: model) }
+    }
+
+    private static func mainPath(_ session: AISession, model: ScanModel) -> String? {
+        (session.parts.first { $0.name.lowercased().hasSuffix("chat") } ?? session.parts.first)?.nodes.first.flatMap { path($0, model: model) }
+    }
+
     static func path(_ node: Int32, model: ScanModel) -> String? {
         guard let tree = model.tree, let root = model.rootURL, Int(node) < tree.count else { return nil }
         return tree.path(of: node, root: root).path
@@ -614,8 +600,7 @@ struct AIAppsInspector: View {
         switch row.kind {
         case .app, .shared: return nil
         case .project(let project, _): return project.place == .folder ? project.path : nil
-        case .session(let session, _, _):
-            return (session.parts.first { $0.name.lowercased().hasSuffix("chat") } ?? session.parts.first)?.nodes.first.flatMap { path($0, model: model) }
+        case .session(let session, _, _): return mainPath(session, model: model)
         case .part(let part, _): return part.nodes.first.flatMap { path($0, model: model) }
         }
     }

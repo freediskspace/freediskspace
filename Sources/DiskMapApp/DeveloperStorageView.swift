@@ -17,15 +17,12 @@ struct DeveloperStorageView: View {
     @State private var ecosystemFilter: DeveloperEcosystem?
     /// The By tool tab (TASK-002 quick wins), built when first opened.
     @State private var toolHits: [QuickWins.Hit]?
-    @State private var aiSelection: String?
-    @State private var aiQuery = ""
-    @AppStorage("HideAISessionTitles") private var hidesAITitles = false
     @Environment(\.widthClass) private var widthClass
 
     private let toolCategories = QuickWins.bundledCategories()
 
     enum TableTab: String, CaseIterable, Identifiable {
-        case whereItLives, projects, byTool, xcode, aiApps, allItems, opportunities
+        case whereItLives, projects, byTool, xcode, allItems, opportunities
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -33,12 +30,11 @@ struct DeveloperStorageView: View {
             case .projects: return "Projects"
             case .byTool: return "By tool"
             case .xcode: return "Xcode"
-            case .aiApps: return "AI apps"
             case .allItems: return "Every item"
             case .opportunities: return "Biggest wins"
             }
         }
-        static let primary: [TableTab] = [.whereItLives, .projects, .byTool, .xcode, .aiApps]
+        static let primary: [TableTab] = [.whereItLives, .projects, .byTool, .xcode]
     }
 
     /// What the inspector shows.
@@ -62,15 +58,9 @@ struct DeveloperStorageView: View {
             } else {
                 HStack(spacing: 0) {
                     mainColumn
-                    if widthClass != .compact || (tableTab == .aiApps ? aiSelection : nil) != nil || (tableTab != .aiApps && selection != nil) {
+                    if widthClass != .compact || selection != nil {
                         Rectangle().fill(DiskMapTheme.line).frame(width: 1)
-                        Group {
-                            if tableTab == .aiApps {
-                                AIAppsInspector(model: model, selection: aiSelection, hidesTitles: hidesAITitles)
-                            } else {
-                                inspector
-                            }
-                        }
+                        inspector
                             .frame(width: widthClass == .compact ? 300 : widthClass == .regular ? 320 : 360)
                             .background(DiskMapTheme.sidebar)
                     }
@@ -82,9 +72,7 @@ struct DeveloperStorageView: View {
         .onChange(of: model.scanID) { _, _ in whereFolder = nil; selection = nil }
         .onAppear {
             if let tab = SnapshotHarness.requestedTab.flatMap(TableTab.init(rawValue:)) { tableTab = tab }
-            openRequestedTab()
         }
-        .onChange(of: model.requestedDeveloperTab) { _, _ in openRequestedTab() }
         .task(id: tableTab == .byTool ? model.scanID : nil) {
             guard tableTab == .byTool, let tree = model.tree, let root = model.rootURL else { return }
             toolHits = nil
@@ -101,10 +89,8 @@ struct DeveloperStorageView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: widthClass.gap) {
                 header
-                if tableTab != .aiApps {
-                    notice
-                    toolTiles
-                }
+                notice
+                toolTiles
                 tabRow
             }
             .padding(.horizontal, widthClass.pagePadding)
@@ -118,9 +104,6 @@ struct DeveloperStorageView: View {
                 case .opportunities: itemsList(catalog.opportunities, title: "Biggest wins")
                 case .byTool: toolsList
                 case .xcode: XcodeStorageList(model: model)
-                case .aiApps:
-                    AIAppsList(model: model, selection: $aiSelection, query: $aiQuery, hidesTitles: $hidesAITitles,
-                               compact: widthClass == .compact)
                 }
             }
             .padding(.horizontal, widthClass.pagePadding)
@@ -131,32 +114,7 @@ struct DeveloperStorageView: View {
 
     // MARK: Header
 
-    private func openRequestedTab() {
-        guard let tab = model.requestedDeveloperTab.flatMap(TableTab.init(rawValue:)) else { return }
-        tableTab = tab
-        model.requestedDeveloperTab = nil
-    }
-
-    @ViewBuilder
     private var header: some View {
-        if tableTab == .aiApps { aiHeader } else { developerHeader }
-    }
-
-    private var aiHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            (Text("AI apps").foregroundColor(DiskMapTheme.ink)
-             + Text(model.isCatalogReady(.aiApps) ? " · " : "").foregroundColor(DiskMapTheme.ink3)
-             + Text(model.isCatalogReady(.aiApps) ? ByteFormat.hero(model.cachedAIApps.reduce(0) { $0 + $1.bytes }) : "").foregroundColor(DiskMapTheme.ink))
-                .font(DiskMapType.pageTitle)
-                .lineLimit(1)
-            Text("What Claude, Codex and Cursor keep on this Mac, by project and session.")
-                .font(DiskMapType.body)
-                .foregroundStyle(DiskMapTheme.ink2)
-                .lineLimit(1)
-        }
-    }
-
-    private var developerHeader: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 (Text("Developer").foregroundColor(DiskMapTheme.ink)
@@ -284,10 +242,7 @@ struct DeveloperStorageView: View {
             .fixedSize()
             if tableTab == .whereItLives { whereBreadcrumb }
             Spacer(minLength: 8)
-            if tableTab == .aiApps {
-                DiskMapSearchField(placeholder: "Filter by project or title", text: $aiQuery)
-                    .frame(maxWidth: widthClass == .compact ? 180 : 260)
-            } else if tableTab != .whereItLives && tableTab != .byTool && tableTab != .xcode {
+            if tableTab != .whereItLives && tableTab != .byTool && tableTab != .xcode {
                 DiskMapSearchField(placeholder: "Filter by name, path or tool", text: $query)
                     .frame(maxWidth: widthClass == .compact ? 180 : 260)
             }
@@ -614,7 +569,7 @@ struct DeveloperStorageView: View {
             if let first { return first.itemID.map(Selection.item) ?? .folder(first.id) }
             return nil
         case .projects: return catalog.projects.max { $0.reclaimableBytes < $1.reclaimableBytes }.map { .project($0.id) }
-        case .xcode, .aiApps: return nil
+        case .xcode: return nil
         case .allItems: return filteredItems.first.map { .item($0.id) }
         case .opportunities: return catalog.opportunities.first.map { .item($0.id) }
         case .byTool:

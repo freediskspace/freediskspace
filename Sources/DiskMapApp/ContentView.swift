@@ -242,8 +242,6 @@ final class ScanModel: ObservableObject {
     /// AI apps by project and session. Holds session titles, so it is never
     /// saved, exported or logged.
     @Published private(set) var cachedAIApps: [AIAppStorage] = []
-    /// The Developer tab to open next, set from ⌘K.
-    @Published var requestedDeveloperTab: String?
     @Published var xcodeStorage: [SystemStorageCatalog.Item]?
     /// Time Machine snapshot deletion from "Where's the rest?" (decision D1).
     enum SnapshotDeletion: Equatable {
@@ -1033,14 +1031,14 @@ final class ScanModel: ObservableObject {
             }
         }.value
         let group = CleanupQueue.Group(
-            title: session.title, name: "Claude session \(id.prefix(8))",
-            note: "You can’t reopen this session once the Trash is emptied. The Claude app may still list it.")
-        let refused = await cleanupQueue.stageGroup(group, paths: paths, reason: "Claude sessions")
+            title: session.title, name: "Claude chat \(id.prefix(8))",
+            note: "You can’t reopen this chat once the Trash is emptied. The Claude app may still list it.")
+        let refused = await cleanupQueue.stageGroup(group, paths: paths, reason: "Claude chats")
         await refreshQueue()
-        showToast(refused ?? "Added the session to the basket — ⇧⌘⌫ to review")
+        showToast(refused ?? "Added the chat to the basket — ⇧⌘⌫ to review")
     }
 
-    /// Claude sessions open right now, refreshed while the AI apps tab shows.
+    /// Claude sessions open right now, refreshed while the AI apps page shows.
     @Published private(set) var liveClaudeSessions = ClaudeSessions.Live()
 
     func refreshLiveSessions() async {

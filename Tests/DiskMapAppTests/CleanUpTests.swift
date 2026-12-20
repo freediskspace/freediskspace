@@ -106,7 +106,8 @@ struct CleanUpTests {
         #expect(AppDestination.biggestFiles.navParent == .visualize)
         #expect(AppDestination.find.navParent == .visualize)
         #expect(AppDestination.duplicates.navParent == .duplicates)
-        #expect(AppDestination.primaryNav.count == 6)
+        #expect(AppDestination.primaryNav.count + AppDestination.moreNav.count == 9, "⌘1 to ⌘9 reach every page")
+        #expect(AppDestination.aiApps.navParent == .aiApps)
     }
 }
 

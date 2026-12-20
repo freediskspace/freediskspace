@@ -60,8 +60,8 @@ struct ClaudeSessionCleanupTests {
 
         func stage(_ id: String, in queue: CleanupQueue) async -> String? {
             let files = ClaudeSessions.files(of: id, home: home)
-            return await queue.stageGroup(.init(title: "Private words", name: "Claude session \(id.prefix(8))", note: "n"),
-                                          paths: files.map { (URL(fileURLWithPath: $0), 10) }, reason: "Claude sessions")
+            return await queue.stageGroup(.init(title: "Private words", name: "Claude chat \(id.prefix(8))", note: "n"),
+                                          paths: files.map { (URL(fileURLWithPath: $0), 10) }, reason: "Claude chats")
         }
     }
 
@@ -88,7 +88,7 @@ struct ClaudeSessionCleanupTests {
         #expect(f.exists(".claude/projects/-p/memory/note.md"))
 
         let record = CleanupRecord(report: report)
-        #expect(record.rows.map(\.name) == ["Claude session aaaaaaaa"])
+        #expect(record.rows.map(\.name) == ["Claude chat aaaaaaaa"])
         let saved = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
         #expect(!saved.contains("Private words"), "titles are never saved")
 
@@ -123,7 +123,7 @@ struct ClaudeSessionCleanupTests {
         let report = await queue.commitReport(movingToTrash: f.trash)
         #expect(report.entries.allSatisfy { $0.error != nil })
         #expect(ClaudeSessions.files(of: Self.a, home: f.home).count == 6)
-        #expect(await queue.allItems().first?.lastFailure == "This session is open in Claude. Close it first.")
+        #expect(await queue.allItems().first?.lastFailure == "This chat is open in Claude. Close it first.")
     }
 
     @Test func staleAndUnclearFiles() async throws {

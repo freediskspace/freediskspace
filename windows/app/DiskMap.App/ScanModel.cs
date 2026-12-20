@@ -847,7 +847,7 @@ public sealed class ScanModel : ViewModelBase
     }
 
     /// <summary>The neutral name a session has in the basket's records and History.</summary>
-    internal static string SessionName(string id) => "Claude session " + id[..8];
+    internal static string SessionName(string id) => "Claude chat " + id[..8];
 
     /// <summary>
     /// Adds one Claude session, all its parts as one entry. Nothing is ever added without the user
@@ -864,11 +864,11 @@ public sealed class ScanModel : ViewModelBase
             var paths = ClaudeSessions.FilesOf(session.Id).Select(p => (p, sizes.Where(s => s.Path.Equals(p, StringComparison.OrdinalIgnoreCase)
                 || s.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)).Sum(s => s.Size))).ToList();
             var group = new CleanupQueue.Group(session.Title, SessionName(session.Id),
-                "You can’t reopen this session once the Recycle Bin is emptied. The Claude app may still list it.");
-            return Cleanup.StageGroup(group, paths, "Claude sessions");
+                "You can’t reopen this chat once the Recycle Bin is emptied. The Claude app may still list it.");
+            return Cleanup.StageGroup(group, paths, "Claude chats");
         });
         RefreshStaged();
-        Toast(refused ?? "Added the session to the basket — Ctrl+Shift+Delete to review");
+        Toast(refused ?? "Added the chat to the basket — Ctrl+Shift+Delete to review");
     }
 
     /// <summary>
