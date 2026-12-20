@@ -94,7 +94,7 @@ struct HistoryView: View {
             stat(label: "Deleted permanently", value: "0", unit: "files", detail: "Nothing skipped the Trash.", accent: false)
             Rectangle().fill(DiskMapTheme.line).frame(width: 1)
             stat(label: "Still in Trash", value: ByteFormat.hero(trashBytes), unit: trashBytes > 0 ? "can be put back" : "",
-                 detail: trashBytes > 0 ? "Empty the Trash in Finder when you're sure." : "The Trash has been emptied since.", accent: trashBytes > 0)
+                 detail: trashBytes > 0 ? "Empty the Trash in Finder when you're sure." : "Nothing left in it to put back.", accent: trashBytes > 0)
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(BoardGrid())
@@ -221,7 +221,7 @@ struct HistoryView: View {
                 .font(.system(size: DiskMapType.scaled(13.5), weight: .medium))
                 .foregroundStyle(gone ? DiskMapTheme.ink3 : DiskMapTheme.ink)
                 .lineLimit(1)
-                .frame(width: widthClass == .compact ? 150 : 260, alignment: .leading)
+                .frame(width: widthClass == .compact ? 190 : 260, alignment: .leading)
             Text(CanonicalPath.displayPath(absolutePath: item.folder) + (item.items.count > 1 ? " · \(item.items.count) places" : ""))
                 .font(.system(size: DiskMapType.scaled(11.5), design: .monospaced)).foregroundStyle(DiskMapTheme.ink3)
                 .lineLimit(1).truncationMode(.middle)

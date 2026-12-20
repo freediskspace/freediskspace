@@ -217,7 +217,7 @@ public sealed class HistoryPage : UserControl
             deleted == 0 ? "Nothing skipped the Recycle Bin." : $"The Recycle Bin wouldn't take them; regenerable, so deleted with your OK · {ByteFormat.Format(_history.DeletedPermanentlyBytes)}.",
             accent: false));
         column(Stat("Still in Recycle Bin", ShellFormat.HeroBytes(trashBytes), trashBytes > 0 ? "can be put back" : "",
-            trashBytes > 0 ? "Empty the Recycle Bin when you're sure." : "The Recycle Bin has been emptied since.", accent: trashBytes > 0));
+            trashBytes > 0 ? "Empty the Recycle Bin when you're sure." : "Nothing left in it to put back.", accent: trashBytes > 0));
         var layers = new Grid();
         layers.Children.Add(new Border { Background = Rd.Grid24() });
         layers.Children.Add(grid);
@@ -376,7 +376,7 @@ public sealed class HistoryPage : UserControl
         bool gone = state == CleanupHistory.ItemState.TrashEmptied;
         bool compact = _class == Rd.WidthClass.Compact;
         var grid = new Grid { Margin = new Thickness(18, 0, 18, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(compact ? 150 : 260) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(compact ? 190 : 260) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
