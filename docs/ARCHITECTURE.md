@@ -1190,3 +1190,19 @@ record left by a crash, quitting waits for a move to finish, only the items in
 the confirm sheet move, and pages rescan afterwards (most of #36). Codex
 sessions can't be added: Codex keeps its own index, which a moved file would
 leave wrong (#81).
+
+### Codex and Cursor, tested on a real Mac (2026-12-20)
+
+Nothing in `~/.codex`, `~/.cursor` or their Application Support folders moves
+while the app runs (`RunningAIApps`): neither app says which chat is open.
+Programs are matched by path, because Codex now ships inside ChatGPT.app and
+macOS has its own CursorUIViewService. Sessions Codex starts by itself
+(automatic reviews, helpers) go under the chat that started them, or under
+"Automatic reviews and helpers" when an old compressed one no longer says
+which; 52 of 279 files on one Mac.
+
+One throwaway Codex session (CLI 0.179.0-alpha) was moved to the Trash and put
+back: Codex said "no rollout found" in between, kept its database row, and
+resumed it afterwards. `codex delete --force <id>` removes file and row for
+good. So moving one to the Trash can work, but not yet offered: forks may point
+into their parent's file, which is untested (#81).

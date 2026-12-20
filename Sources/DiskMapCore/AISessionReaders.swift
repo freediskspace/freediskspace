@@ -259,19 +259,28 @@ struct CodexSessionReader {
         let ends = readEnds(files.map { index.path($0.node) })
         var position: [String: Int] = [:]
         for (file, end) in zip(files, ends) {
-            var project: String?, parent: String?
+            var project: String?, parent: String?, helper: Bool?
             if let end, !index.name(file.node).hasSuffix(".zst") {
                 out.files += 1
                 if let meta = Self.meta(end) {
                     out.understood += 1
                     project = (meta["cwd"] as? String).map(ClaudeSessionReader.projectFolder)
                     parent = Self.parent(meta, id: file.id)
+                    helper = (meta["source"] as? [String: Any])?["subagent"] != nil
                 }
             }
             let thread = threads[file.id]
             project = project ?? thread?.project
             parent = parent ?? thread?.parent
             let part = AIPart(name: file.label, bytes: index.bytes(file.node), advice: .warn, lose: "The conversation.", nodes: [file.node])
+            // Codex starts sessions of its own: helpers, and automatic reviews
+            // of what it is about to do. Older compressed ones no longer say
+            // who started them; they are not conversations the user had.
+            if parent == nil, helper ?? thread?.isHelper ?? false {
+                out.projectParts.append((project, AIPart(name: "Automatic reviews and helpers", bytes: index.bytes(file.node), advice: .warn,
+                                                         lose: "Sessions Codex started by itself. It no longer says for which chat.", nodes: [file.node])))
+                continue
+            }
             if let at = position[file.id] {
                 out.sessions[at].parts.append(part)
             } else {
@@ -306,7 +315,7 @@ struct CodexSessionReader {
         return nil
     }
 
-    private struct Thread { var project: String?; var title: String?; var parent: String? }
+    private struct Thread { var project: String?; var title: String?; var parent: String?; var isHelper: Bool }
 
     /// The newest `state_<n>.sqlite`: the number is a layout version.
     private func threads() -> [String: Thread] {
@@ -316,13 +325,15 @@ struct CodexSessionReader {
               let database = ReadOnlyDatabase(path: index.path(newest)),
               database.has(["id", "cwd", "title"], in: "threads") else { return [:] }
         let name = database.has(["name"], in: "threads") ? "name" : "NULL"
+        let source = database.has(["source"], in: "threads") ? "source" : "NULL"
         // A title can be a whole first message: take only what a row shows.
-        guard let rows = database.rows("SELECT id, cwd, substr(\(name), 1, 400), substr(title, 1, 400) FROM threads") else { return [:] }
+        guard let rows = database.rows("SELECT id, cwd, substr(\(name), 1, 400), substr(title, 1, 400), substr(\(source), 1, 40) FROM threads") else { return [:] }
         var out: [String: Thread] = [:]
-        for row in rows where row.count == 4 {
+        for row in rows where row.count == 5 {
             guard let id = row[0]?.lowercased() else { continue }
             let folder = row[1].flatMap { $0.hasPrefix("/") ? ClaudeSessionReader.projectFolder($0) : nil }
-            out[id] = Thread(project: folder, title: tidyTitle(row[2]) ?? tidyTitle(row[3]), parent: nil)
+            out[id] = Thread(project: folder, title: tidyTitle(row[2]) ?? tidyTitle(row[3]), parent: nil,
+                             isHelper: row[4]?.contains("\"subagent\"") == true)
         }
         if database.has(["parent_thread_id", "child_thread_id"], in: "thread_spawn_edges") {
             for row in database.rows("SELECT child_thread_id, parent_thread_id FROM thread_spawn_edges") ?? [] where row.count == 2 {

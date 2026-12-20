@@ -88,6 +88,9 @@ struct NeverStageTests {
                     "Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img",
                     "Library/Application Support/Claude/Cache", ".codex/sessions", ".cursor/extensions",
                     "Library/Application Support/Cursor/CachedData", ".ollama/models", ".cache/huggingface/hub"] {
+            // Not about the list: Codex or Cursor may be open on this Mac.
+            let path = f.home + "/" + rel
+            if RunningAIApps.refusal(for: path, home: f.home) != nil { continue }
             #expect(await f.stages(rel), "\(rel)")
         }
         // A folder called .claude in someone's repository is not the home one.

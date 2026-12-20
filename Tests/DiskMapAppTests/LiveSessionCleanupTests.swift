@@ -6,7 +6,8 @@ import Testing
 /// A real Claude session through the app's own steps: found on the AI apps
 /// page, added to the basket, moved to the real Trash, put back. Opt-in, and
 /// only for the throwaway session whose id is given, so nothing else is
-/// touched: DISKMAP_SESSION_TEST=<id> DISKMAP_SESSION_STEP=move|back.
+/// touched: DISKMAP_SESSION_TEST=<id> DISKMAP_SESSION_STEP=ask|move|back.
+/// For a Codex file: DISKMAP_SESSION_FILE=<path> and codex-move or back.
 @Suite("Live session cleanup")
 @MainActor
 struct LiveSessionCleanupTests {
@@ -57,5 +58,43 @@ extension LiveSessionCleanupTests {
         let first = ClaudeSessions.files(of: Self.id).first
         let answer = first.flatMap { CleanupQueue.refusal(for: URL(fileURLWithPath: $0)) }
         print("answer: \(answer ?? "can be added")")
+    }
+}
+
+extension LiveSessionCleanupTests {
+    nonisolated static let file = ProcessInfo.processInfo.environment["DISKMAP_SESSION_FILE"] ?? ""
+
+    /// One Codex session file by itself, to see what Codex makes of it (#81).
+    @Test(.enabled(if: !file.isEmpty && step == "codex-move"))
+    func moveOneRealCodexFile() async throws {
+        let url = URL(fileURLWithPath: Self.file)
+        try #require(url.lastPathComponent.contains(Self.id) && Self.file.contains("/.codex/sessions/"))
+        let queue = CleanupQueue()
+        print("answer: \(CleanupQueue.refusal(for: url) ?? "can be added")")
+        #expect(await queue.stage(url, size: 1, reason: "test"))
+        let record = CleanupRecord(report: await queue.commitReport())
+        print("moved: \(record.items.count) file")
+        try record.save(to: Self.record)
+    }
+
+    @Test(.enabled(if: !file.isEmpty && step == "codex-back"))
+    func putTheRealCodexFileBack() throws {
+        let record = try #require(CleanupRecord.load(from: Self.record))
+        let report = CleanupQueue.putBack(record)
+        print("put back: \(report.restored.count) of \(record.items.count)")
+        #expect(report.skipped.isEmpty)
+        try? FileManager.default.removeItem(at: Self.record)
+    }
+}
+
+extension LiveSessionCleanupTests {
+    /// What the cleanup list answers for real Codex and Cursor paths, one per
+    /// line in the file named by DISKMAP_SESSION_FILE. Asks only.
+    @Test(.enabled(if: !file.isEmpty && step == "ask-paths"))
+    func askAboutRealPaths() throws {
+        for path in try String(contentsOfFile: Self.file, encoding: .utf8).split(separator: "\n") {
+            let answer = CleanupQueue.refusal(for: URL(fileURLWithPath: String(path)))
+            print("answer: \(answer ?? "can be added")  <- \((String(path) as NSString).lastPathComponent)")
+        }
     }
 }

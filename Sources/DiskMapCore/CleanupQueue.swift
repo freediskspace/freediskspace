@@ -264,14 +264,14 @@ public actor CleanupQueue {
     }
 
     /// The never-stage list, then the classifier on the path as given and on
-    /// the real one, then whether a running Claude session is using it.
+    /// the real one, then whether a running AI app is using it.
     static func refusal(for path: String, home: String) -> String? {
         if let reason = NeverStage.refusal(for: path, places: neverStage, home: home) { return reason }
         for spelling in Set([path, NeverStage.realPath(path)]) {
             let preflight = CleanupPreflight.evaluate(url: URL(fileURLWithPath: spelling))
             if !preflight.allowed { return preflight.assessment.reason }
         }
-        return ClaudeSessions.refusal(for: path, home: home)
+        return ClaudeSessions.refusal(for: path, home: home) ?? RunningAIApps.refusal(for: path, home: home)
     }
 
     /// Called after every scan (and with nil when the tree is gone), so

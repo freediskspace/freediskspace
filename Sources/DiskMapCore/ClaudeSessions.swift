@@ -90,17 +90,8 @@ public enum ClaudeSessions {
 
     /// Any process started from a Claude Code program file.
     private static func anyClaudeProcess() -> Bool {
-        let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return true }
-        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
-        let got = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        guard got > 0 else { return true }
-        var buffer = [CChar](repeating: 0, count: 4_096)
-        return pids.prefix(Int(got)).contains { pid in
-            guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
-            let path = String(cString: buffer)
-            return path.contains("/claude/versions/") || path.contains("/claude-code/") || path.hasSuffix("/claude")
-        }
+        guard let programs = RunningAIApps.programPaths() else { return true }
+        return programs.contains { $0.contains("/claude/versions/") || $0.contains("/claude-code/") || $0.hasSuffix("/claude") }
     }
 
     // MARK: A session's files

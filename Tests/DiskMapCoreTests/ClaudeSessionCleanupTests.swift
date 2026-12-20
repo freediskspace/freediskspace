@@ -232,4 +232,29 @@ struct ClaudeSessionCleanupTests {
         let record = try decoder.decode(CleanupRecord.self, from: Data(json.utf8))
         #expect(record.rows.map(\.name) == ["b.zip"])
     }
+
+    /// Codex and Cursor don't say which chat is open, so nothing of theirs
+    /// moves while they run.
+    @Test func codexAndCursorFilesWaitUntilTheAppIsClosed() throws {
+        let f = try FakeHome()
+        let codex = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
+        let cursor = "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper"
+        func answer(_ rel: String, _ running: [String]?) -> String? { RunningAIApps.refusal(for: f.path(rel), home: f.home) { running } }
+
+        for rel in [".codex/sessions", ".codex/sessions/2026/12/01/r.jsonl", ".codex/cache", "Library/Application Support/Codex/x"] {
+            #expect(answer(rel, [codex]) == "Codex is open. Quit it first.", "\(rel)")
+            #expect(answer(rel, ["/opt/homebrew/bin/codex"]) != nil)
+            #expect(answer(rel, [cursor, "/usr/bin/zsh"]) == nil)
+            #expect(answer(rel, nil)?.contains("can’t tell") == true)
+        }
+        for rel in [".cursor/extensions", "Library/Application Support/Cursor/CachedData", ".CURSOR/projects"] {
+            #expect(answer(rel, [cursor]) == "Cursor is open. Quit it first.", "\(rel)")
+            #expect(answer(rel, [codex]) == nil)
+        }
+        // Anything else, and lookalikes, are none of its business.
+        for rel in ["Downloads/codex", ".codexx/a", "code/app/.cursor/rules"] { #expect(answer(rel, [codex, cursor]) == nil, "\(rel)") }
+        #expect(RunningAIApps.programPaths()?.isEmpty == false)
+        // macOS's own CursorUIViewService is not Cursor.
+        #expect(answer(".cursor/x", ["/System/Library/PrivateFrameworks/X.framework/XPCServices/CursorUIViewService.xpc/Contents/MacOS/CursorUIViewService"]) == nil)
+    }
 }
