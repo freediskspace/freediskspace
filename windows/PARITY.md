@@ -964,6 +964,32 @@ reachable here, and its behaviour has xUnit coverage.
   verdict as the lists (protected never stages, risky asks first); the scanned
   root itself is never staged.
 
+## 15. AI apps (2026-12-20)
+
+The Mac's Developer › AI apps (pull requests #100 and #101), with the same names, words, order
+and rules. Built on a Mac, then tested on a real Windows 11 PC on 2026-12-20 (WIN-121).
+
+- [x] **WIN-118: What AI apps can't give back is never staged (#58).** `CleanupQueue.AiAppPlaces`:
+  memory, settings, sign-ins and live databases of Claude (three possible data folders), Codex,
+  Cursor, VS Code, Gemini, Antigravity, Copilot, Ollama and Hugging Face. A folder that really
+  holds one is refused too, under its junctioned name as well. `AiSafetyTests`.
+- [x] **WIN-119: The engine (#95).** `AiApps.cs`, `AiSessionReaders.cs`, `TranscriptEnds.cs`,
+  `ReadOnlyDatabase.cs` (the `winsqlite3.dll` that ships with Windows), `ai-apps.json`. Same
+  sessions, titles and projects as the Mac engine on one real home folder. `AiAppCatalogTests`.
+- [x] **WIN-120: The page and one-session cleanup (#96, #79).** `AiAppsBoard.cs`. A Claude session is
+  one entry in the basket and one line in History: all parts move or none, never while it is open,
+  never deleted permanently. Nothing of Codex or Cursor moves while they run, and a Codex chat that
+  a forked one needs stays (#81). `AiSessionCleanupTests`, `AiAppsPageTests`.
+- [~] **WIN-121: Check on a real PC (#94).** Done: the folders of Claude, Codex and Cursor, whose sessions
+  and projects are all recognised. Found there and fixed: Claude's data sits one folder deeper
+  (`%LOCALAPPDATA%\Claude-Data\claude_*`) and its own note says to move nothing in it, so all of it is
+  protected; Codex has a second package for its runtime, and a service that runs with Codex closed; `procStart` is
+  a FILETIME. With Codex and Cursor open, nothing of theirs can be moved. Left: older installs
+  (`%APPDATA%\Claude`).
+- [ ] WIN-122: Narrator, high contrast and text at 225 % on the AI apps tab.
+
+Different from the Mac: the apps' icons (no sparkles or cursor in the bundled set).
+
 ## Suggested order
 
 P0 correctness first — they fix numbers users already see, exactly like

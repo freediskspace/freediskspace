@@ -687,7 +687,7 @@ public sealed class CleanUpPage : UserControl
         size.Margin = new Thickness(6, 0, 10, 0);
         DockPanel.SetDock(size, Dock.Right);
         row.Children.Add(size);
-        row.Children.Add(Rd.Text($"{record.Date.LocalDateTime:dddd} · {record.Items.Count} item{(record.Items.Count == 1 ? "" : "s")}", 13));
+        row.Children.Add(Rd.Text($"{record.Date.LocalDateTime:dddd} · {record.Rows.Count} item{(record.Rows.Count == 1 ? "" : "s")}", 13));
         var boxed = new Grid { Height = 50 };
         boxed.Children.Add(new Rectangle
         {

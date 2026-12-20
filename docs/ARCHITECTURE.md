@@ -1223,3 +1223,26 @@ read the older files Codex compresses (zstd), so such a file counts as "can't
 tell" and that is a no, unless its id says it was started more than a day before
 the chat being moved. On one Mac 45 of 279 files could be added and 234 were
 "can't tell", 231 of them compressed. The message points to Codex's own delete.
+
+### Windows: AI apps (2026-12-20)
+
+The C# twin of the AI apps tab, engine and session cleanup (#58, #95, #96). Same
+rules file layout, with `%APPDATA%`, `%LOCALAPPDATA%` and `%TEMP%` as starting
+points and `{data}` for an app whose data folder has moved between versions
+(Claude's is in one of three places, the Store package included). Nested roots
+are counted once. SQLite is the `winsqlite3.dll` that ships with Windows 10 and
+11, not a package: nothing new to trust or update. A session file's process
+number is checked against the process's start time and the file's own date, so a
+reused number doesn't block a session.
+
+A group in the basket moves after everything else, part by part, and its record
+is saved after each one. If one part can't move, or the Recycle Bin finds it too
+big, the parts that did move are put back: a conversation can't be recreated, so
+the permanent-delete exception never applies to it.
+
+The engine's tests also run on a Mac (with the system's SQLite), and both
+engines gave the same sessions, titles and projects for one real home folder.
+The layout was then checked on a real PC (#94), where Claude's data folder turned
+out to be one level deeper than documented, with a note saying nothing in it may
+be moved: it is protected as a whole. `FREEDISK_AI_CHECK` prints counts only for
+your own PC. CI opens the real page on a made-up profile and keeps the pictures.

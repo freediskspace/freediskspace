@@ -18,6 +18,7 @@
     <EmbeddedResource Include="system-storage-windows.json" />
     <EmbeddedResource Include="cleanup-recipes.json" />
     <EmbeddedResource Include="profiles.json" />
+    <EmbeddedResource Include="ai-apps.json" />
     <InternalsVisibleTo Include="DiskMap.Core.Tests" />
   </ItemGroup>
 

@@ -42,6 +42,12 @@
      "lose": "Those conversations and the files in them."
     },
     {
+     "pattern": "~/Library/Application Support/Claude/claude-code-sessions",
+     "name": "Session list",
+     "advice": "warn",
+     "lose": "Titles and settings of your Code sessions."
+    },
+    {
      "pattern": "~/Library/Application Support/Claude/claude-code*",
      "name": "App versions",
      "advice": "review",
@@ -52,12 +58,6 @@
      "name": "App versions",
      "advice": "review",
      "lose": "The claude command stops working until you reinstall it."
-    },
-    {
-     "pattern": "~/Library/Application Support/Claude/claude-code-sessions",
-     "name": "Session list",
-     "advice": "warn",
-     "lose": "Titles and settings of your Code sessions."
     },
     {
      "pattern": "~/Library/Application Support/Claude/Cache*",

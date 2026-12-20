@@ -25,9 +25,10 @@ public sealed class AppsBoardPage : UserControl
     private readonly Grid _layout = new();
     private readonly Grid _main = new();
     private readonly Grid _inspectorHost = new();
-    private readonly ScrollViewer _tableScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    private readonly ScrollMemory _tableScroll = new();
     private readonly ScrollViewer _inspectorScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-    private readonly Dictionary<string, FrameworkElement> _rowsById = [];
+    private List<ApplicationEntry> _items = [];
+    private LazyRows? _rows;
     // Measured programs land at most once a second: every flush rebuilds the whole table.
     private readonly DispatcherTimer _flush = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly ConcurrentQueue<ApplicationEntry> _measured = new();
@@ -508,25 +509,18 @@ public sealed class AppsBoardPage : UserControl
             BorderBrush = Rd.WithOpacity(Ui.Brush("RdInk"), 0.85), BorderThickness = new Thickness(0, 0, 0, 1),
         };
 
-        var rows = new StackPanel();
-        _rowsById.Clear();
-        foreach (var app in items)
-        {
-            var row = Row(app, app.Id == active?.Id, showData);
-            _rowsById[app.Id] = row;
-            rows.Children.Add(row);
-        }
-        double offset = _tableScroll.VerticalOffset;
-        if (_tableScroll.Parent is Panel old) old.Children.Remove(_tableScroll);
-        _tableScroll.Content = rows;
-        _tableScroll.ScrollToVerticalOffset(offset);
+        // Only the rows on screen are built: the table is made again every second while the programs
+        // are being measured, and all of them at once froze the window for over a second each time.
+        _items = items;
+        _rows = new LazyRows(items, item => ((ApplicationEntry)item).Id == active?.Id,
+            (item, selected) => Row((ApplicationEntry)item, selected, showData), "Applications", _tableScroll, $"{_query}|{_sortKey}|{_onlyStale}");
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.Children.Add(header);
-        Grid.SetRow(_tableScroll, 1);
-        grid.Children.Add(_tableScroll);
+        Grid.SetRow(_rows, 1);
+        grid.Children.Add(_rows);
         return Rd.Card(grid);
     }
 
@@ -1096,7 +1090,7 @@ public sealed class AppsBoardPage : UserControl
         _selectedId = id;
         Rebuild();
         // After the rebuilt rows are laid out, or there's nothing to scroll to yet.
-        Dispatcher.InvokeAsync(() => { if (_rowsById.TryGetValue(id, out var row)) row.BringIntoView(); },
+        Dispatcher.InvokeAsync(() => { if (_items.Find(a => a.Id == id) is { } app) _rows?.Refresh(app); },
             System.Windows.Threading.DispatcherPriority.Loaded);
     }
 }

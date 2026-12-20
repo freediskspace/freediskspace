@@ -23,7 +23,9 @@ public sealed class BasketWindow : Window
     private static BasketWindow? _open;
 
     private readonly Grid _root = new();
-    private CleanupQueue.StagedItem? _lastRemoved;
+    private CleanupQueue.Entry? _lastRemoved;
+    /// <summary>A session shows its title here unless titles are hidden (Developer › AI apps).</summary>
+    private readonly bool _hidesTitles = AppSettings.Load().HideAiTitles;
     private DispatcherTimer? _undoTimer;
     private FrameworkElement? _undoBar;
     private Outcome? _success;
@@ -51,6 +53,9 @@ public sealed class BasketWindow : Window
         _open.ShowDialog();
     }
 
+    /// <summary>The basket for a render, never shown by the caller.</summary>
+    internal static BasketWindow ForShot(Window owner) => new() { Owner = owner };
+
     private BasketWindow()
     {
         Title = "Basket";
@@ -77,7 +82,7 @@ public sealed class BasketWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-            if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && _lastRemoved is { } item) { UndoRemove(item); e.Handled = true; }
+            if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && _lastRemoved is { } entry) { UndoRemove(entry); e.Handled = true; }
         };
         // A big move takes minutes: closing hides the basket and the move carries on. Hiding
         // a dialog ends its modal loop, so the main window is usable again meanwhile.
@@ -180,8 +185,8 @@ public sealed class BasketWindow : Window
     private static List<CleanupQueue.StagedItem> Items => Model.Cleanup.AllItems().ToList();
 
     /// <summary>The list's order: by where items came from, then as staged.</summary>
-    private static IEnumerable<IGrouping<string, CleanupQueue.StagedItem>> Groups(IEnumerable<CleanupQueue.StagedItem> items) =>
-        items.GroupBy(i => Source(i.Reason)).OrderBy(g => g.Key, StringComparer.Ordinal);
+    private static IEnumerable<IGrouping<string, CleanupQueue.Entry>> Groups(IEnumerable<CleanupQueue.StagedItem> items) =>
+        CleanupQueue.Entries(items).GroupBy(e => Source(e.Items[0].Reason)).OrderBy(g => g.Key, StringComparer.Ordinal);
 
     private void Rebuild()
     {
@@ -232,7 +237,7 @@ public sealed class BasketWindow : Window
         }
         var titles = new StackPanel();
         titles.Children.Add(Rd.PageTitle("Basket"));
-        var sub = Rd.Text(items.Count == 0 ? "Nothing in it yet" : $"{Count(items.Count, "item")} · {FreeSummary(estimate)}", 13, null, "RdInk2");
+        var sub = Rd.Text(items.Count == 0 ? "Nothing in it yet" : $"{Count(CleanupQueue.Entries(items).Count, "item")} · {FreeSummary(estimate)}", 13, null, "RdInk2");
         sub.Margin = new Thickness(0, 4, 0, 0);
         titles.Children.Add(sub);
         header.Children.Add(titles);
@@ -257,7 +262,7 @@ public sealed class BasketWindow : Window
         if (_lastRemoved is { } removed)
         {
             var undo = new DockPanel { Height = 40, Margin = new Thickness(24, 0, 24, 0) };
-            var text = Rd.Text($"Removed “{Dialogs.SafeDisplay(FileName(removed.Path))}” — it stays on disk", 12, null, "RdInk2");
+            var text = Rd.Text($"Removed “{Dialogs.SafeDisplay(NameOf(removed, _hidesTitles))}” — it stays on disk", 12, null, "RdInk2");
             DockPanel.SetDock(text, Dock.Left);
             undo.Children.Add(text);
             var link = Rd.Link("Undo", () => UndoRemove(removed), 12);
@@ -301,7 +306,7 @@ public sealed class BasketWindow : Window
         {
             var card = new StackPanel();
             var head = new DockPanel { Height = 44, Margin = new Thickness(16, 0, 16, 0) };
-            var size = Rd.Figure(ByteFormat.Format(group.Sum(i => estimate.PerItem.GetValueOrDefault(i.Id, i.Size))), 12);
+            var size = Rd.Figure(ByteFormat.Format(group.Sum(e => Frees(e, estimate))), 12);
             DockPanel.SetDock(size, Dock.Right);
             head.Children.Add(size);
             var name = Rd.CardTitle(group.Key);
@@ -311,11 +316,12 @@ public sealed class BasketWindow : Window
             n.Margin = new Thickness(8, 0, 0, 0);
             head.Children.Add(n);
             card.Children.Add(new Border { Child = head, BorderBrush = Ui.Brush("RdLine"), BorderThickness = new Thickness(0, 0, 0, 1) });
-            foreach (var item in group)
+            foreach (var entry in group)
             {
-                string caption = Caption(item, covered, estimate);
+                var item = entry.Items[0];
+                string caption = entry.Group is null ? Caption(item, covered, estimate) : GroupCaption(entry, estimate);
                 string key = caption + "\n" + _whyStayed.GetValueOrDefault(item.Id);
-                if (!_rows.TryGetValue(item.Id, out var cached) || cached.Key != key) cached = (key, Row(item, caption));
+                if (!_rows.TryGetValue(item.Id, out var cached) || cached.Key != key) cached = (key, Row(entry, caption));
                 (cached.Row.Parent as Panel)?.Children.Remove(cached.Row);
                 card.Children.Add(cached.Row);
                 rows[item.Id] = cached;
@@ -340,8 +346,9 @@ public sealed class BasketWindow : Window
         return folder;
     }
 
-    private FrameworkElement Row(CleanupQueue.StagedItem item, string captionText)
+    private FrameworkElement Row(CleanupQueue.Entry entry, string captionText)
     {
+        var item = entry.Items[0];
         bool isFolder = IsFolder(item.Path) && System.IO.Path.GetExtension(item.Path).Length == 0;
         var row = new DockPanel { Margin = new Thickness(16, 8, 16, 8) };
         var icon = new Border
@@ -350,7 +357,7 @@ public sealed class BasketWindow : Window
             Background = Rd.WithOpacity(Ui.Brush("RdInk"), 0.06),
             Child = new Border
             {
-                Child = Ui.Glyph(isFolder ? Icons.Folder : Icons.File, 14, Ui.Brush("RdInk2")),
+                Child = Ui.Glyph(entry.Group is not null ? "BsChatLeft" : isFolder ? Icons.Folder : Icons.File, 14, Ui.Brush("RdInk2")),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             },
             Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
@@ -370,19 +377,20 @@ public sealed class BasketWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Opacity = 0, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(RowButton(Icons.Visibility, "Open", () => OpenItem(item.Path)));
         actions.Children.Add(RowButton(Icons.Cancel, "Take out of the basket — the file stays where it is",
-            () => RemoveWithUndo(item, keyboard: InputManager.Current.MostRecentInputDevice is KeyboardDevice)));
+            () => RemoveWithUndo(entry, keyboard: InputManager.Current.MostRecentInputDevice is KeyboardDevice)));
         DockPanel.SetDock(actions, Dock.Right);
         row.Children.Add(actions);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = Rd.Text(Dialogs.SafeDisplay(FileName(item.Path)), 13, FontWeights.Medium);
+        var name = Rd.Text(Dialogs.SafeDisplay(NameOf(entry, _hidesTitles)), 13, FontWeights.Medium);
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(name);
-        var where = Rd.Text(Dialogs.SafeDisplay(ParentDisplay(item.Path)), 12, null, "RdInk3");
-        where.ToolTip = Dialogs.SafeDisplay(item.Path);   // the row shortens it; the whole path on hover
+        var where = Rd.Text(Dialogs.SafeDisplay(ParentDisplay(item.Path)) + (entry.Items.Count > 1 ? $" and {Count(entry.Items.Count - 1, "more place")}" : ""), 12, null, "RdInk3");
+        where.ToolTip = string.Join("\n", entry.Items.Select(i => Dialogs.SafeDisplay(i.Path)));   // the row shortens it; the whole path on hover
         where.TextTrimming = TextTrimming.CharacterEllipsis;
         where.Margin = new Thickness(0, 2, 0, 0);
         text.Children.Add(where);
+        if (entry.Group is { } session) text.Children.Add(Rd.Text(session.Note, 12, null, "RdInk2", wrap: true));
         // Staged from any page (Biggest files can surface Docker's disk): warn where the
         // Recycle Bin would damage a tool's state.
         if (CleanupRecipes.RecipeFor(item.Path) is { TrashIsUnsafe: true } recipe)
@@ -417,7 +425,7 @@ public sealed class BasketWindow : Window
         host.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
-            RemoveWithUndo(item, keyboard: true);
+            RemoveWithUndo(entry, keyboard: true);
             e.Handled = true;
         };
         var menu = new ContextMenu();
@@ -425,7 +433,7 @@ public sealed class BasketWindow : Window
         item_("Open", () => OpenItem(item.Path));
         item_("Show in File Explorer", () => Explorer.Reveal(item.Path));
         menu.Items.Add(new Separator());
-        item_("Take Out of the Basket", () => RemoveWithUndo(item));
+        item_("Take Out of the Basket", () => RemoveWithUndo(entry));
         host.ContextMenu = menu;
         System.Windows.Automation.AutomationProperties.SetName(host, $"{name.Text}, {caption.Text}");
         System.Windows.Automation.AutomationProperties.SetHelpText(host, "Delete takes it out of the basket");
@@ -451,8 +459,8 @@ public sealed class BasketWindow : Window
         var estimate = Model.ReclaimEstimate;
         var vol = Model.Volume ?? Model.Snapshot?.Volume;
         var lines = Groups(items)
-            .Select(g => (g.Count() == 1 ? Dialogs.SafeDisplay(FileName(g.First().Path)) : $"{g.Key} · {g.Count()}",
-                g.Sum(i => estimate.PerItem.GetValueOrDefault(i.Id, i.Size))))
+            .Select(g => (g.Count() == 1 ? Dialogs.SafeDisplay(NameOf(g.First(), _hidesTitles)) : $"{g.Key} · {g.Count()}",
+                g.Sum(e => Frees(e, estimate))))
             .ToList();
         var stack = new StackPanel { Margin = new Thickness(24) };
         stack.Children.Add(new ReceiptView(lines, estimate.Bytes, vol?.FreeBytes,
@@ -463,7 +471,7 @@ public sealed class BasketWindow : Window
             held.Margin = new Thickness(0, 18, 0, 0);
             stack.Children.Add(held);
         }
-        stack.Children.Add(MoveButton(items.Count, estimate.IsCalculating));
+        stack.Children.Add(MoveButton(CleanupQueue.Entries(items).Count, estimate.IsCalculating));
         if (LastCleanup() is { } last)
         {
             last.Margin = new Thickness(0, 24, 0, 0);
@@ -534,7 +542,7 @@ public sealed class BasketWindow : Window
         DockPanel.SetDock(putBack, Dock.Right);
         row.Children.Add(putBack);
         var text = new StackPanel();
-        text.Children.Add(Rd.Text($"{Count(last.Items.Count, "item")} · {ShellFormat.HeroBytes(last.Items.Sum(i => i.Bytes))}", 13));
+        text.Children.Add(Rd.Text($"{Count(last.Rows.Count, "item")} · {ShellFormat.HeroBytes(last.Items.Sum(i => i.Bytes))}", 13));
         var when = Rd.Figure(ShellFormat.RelativeTime(last.Date, DateTimeOffset.Now), 11, null, "RdInk3");
         when.Margin = new Thickness(0, 2, 0, 0);
         text.Children.Add(when);
@@ -625,7 +633,7 @@ public sealed class BasketWindow : Window
         var estimate = Model.Cleanup.Estimate();
         // Each row carries what it frees, as the group headers do, so the total matches the sentence.
         if (!Dialogs.Confirm(this,
-                $"Move {Count(items.Count, "item")} to the Recycle Bin?",
+                $"Move {Count(CleanupQueue.Entries(items).Count, "item")} to the Recycle Bin?",
                 ConfirmMessage(items, estimate),
                 items.Select(i => new Dialogs.ConfirmItem(FileName(i.Path), i.Path, estimate.PerItem.GetValueOrDefault(i.Id, i.Size))).ToList(),
                 "Move to Recycle Bin", danger: true, footnote: CommitFootnote(items)))
@@ -647,7 +655,8 @@ public sealed class BasketWindow : Window
             // permanently. Sorted off the UI thread, still busy: that can be every item.
             (report, regenerable) = await Task.Run(() =>
             {
-                var r = Model.Cleanup.Commit(progress);
+                // What the sheet listed, and nothing added since.
+                var r = Model.Cleanup.Commit(progress, items.Select(i => i.Id).ToHashSet());
                 return (r, r.Entries.Where(e => e.Error is DiskMap.Core.Native.RecycleRefusedException
                     && CleanupQueue.IsRegenerable(e.Item.Path)).ToList());
             });
@@ -664,6 +673,7 @@ public sealed class BasketWindow : Window
         foreach (var failed in report.Entries.Where(e => e.Error is not null))
             _whyStayed[failed.Item.Id] = failed.Error is DiskMap.Core.Native.RecycleRefusedException
                 ? RefusedReason(regenerableIds.Contains(failed.Item.Id))
+                : failed.Error is CleanupRefusedException ? failed.Error.Message
                 : "Couldn’t move: " + failed.Error!.Message;
 
         // Ask ONCE, for the regenerable ones only (dependencies, build output, caches) — the
@@ -698,7 +708,7 @@ public sealed class BasketWindow : Window
         }
 
         _lastRecord = CleanupRecord.Load();
-        int left = Items.Count;
+        int left = CleanupQueue.Entries(Items).Count;
         int deleteFailed = deleted?.Entries.Count(e => e.Error is not null) ?? 0;
         var outcome = DescribeCommit(report, deleted, left);
         if (outcome.Moved == 0 && outcome.Deleted == 0)
@@ -729,16 +739,16 @@ public sealed class BasketWindow : Window
 
     // ---- Remove / undo ----
 
-    private void RemoveWithUndo(CleanupQueue.StagedItem item, bool keyboard = false)
+    private void RemoveWithUndo(CleanupQueue.Entry entry, bool keyboard = false)
     {
         if (_busy) return;
-        if (keyboard) _focusAfterRebuild = NextRow(item.Id);
-        _lastRemoved = item;
+        if (keyboard) _focusAfterRebuild = NextRow(entry.Items[0].Id);
+        _lastRemoved = entry;
         _undoTimer?.Stop();
         _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
         _undoTimer.Tick += (_, _) => HideUndo();
         _undoTimer.Start();
-        Model.Unstage(item.Id);   // its StagedChanged is the one rebuild, undo bar included
+        Model.Unstage(entry.Items[0].Id);   // its StagedChanged is the one rebuild, undo bar included
     }
 
     /// <summary>The undo offer expired: drop its bar in place — a whole rebuild for that cost as much as the removal.</summary>
@@ -752,16 +762,21 @@ public sealed class BasketWindow : Window
     /// <summary>The row the keyboard focus goes to when this one leaves: the next, else the one before.</summary>
     private static Guid? NextRow(Guid id)
     {
-        var order = Groups(Items).SelectMany(g => g).Select(i => i.Id).ToList();
+        var order = Groups(Items).SelectMany(g => g).Select(e => e.Items[0].Id).ToList();
         int at = order.IndexOf(id);
         return at < 0 ? null : at + 1 < order.Count ? order[at + 1] : at > 0 ? order[at - 1] : null;
     }
 
-    private void UndoRemove(CleanupQueue.StagedItem item)
+    private void UndoRemove(CleanupQueue.Entry entry)
     {
         _undoTimer?.Stop();
         _lastRemoved = null;
-        Model.Cleanup.Stage(item.Path, item.Size, item.Reason, item.SharesStorageGroup, item.GroupCopyCount);
+        var item = entry.Items[0];
+        if (entry.Group is { } group)
+        {
+            if (Model.Cleanup.StageGroup(group, entry.Items.Select(i => (i.Path, i.Size)).ToList(), item.Reason) is { } refused) Model.Toast(refused);
+        }
+        else Model.Cleanup.Stage(item.Path, item.Size, item.Reason, item.SharesStorageGroup, item.GroupCopyCount);
         Model.RefreshStaged();   // its StagedChanged rebuilds
     }
 
@@ -770,6 +785,17 @@ public sealed class BasketWindow : Window
     private static string Count(int n, string noun) => $"{n:N0} {noun}{(n == 1 ? "" : "s")}";
 
     private static string FileName(string path) => System.IO.Path.GetFileName(path.TrimEnd('\\'));
+
+    /// <summary>A session's title (or its neutral name while titles are hidden), or the item's own name.</summary>
+    internal static string NameOf(CleanupQueue.Entry entry, bool hidesTitles) =>
+        entry.Group is { } group ? hidesTitles ? group.Name : group.Title ?? group.Name : FileName(entry.Items[0].Path);
+
+    private static long Frees(CleanupQueue.Entry entry, CleanupQueue.ReclaimEstimate estimate) =>
+        entry.Items.Sum(i => estimate.PerItem.GetValueOrDefault(i.Id, i.Size));
+
+    /// <summary>A whole session's figure.</summary>
+    internal static string GroupCaption(CleanupQueue.Entry entry, CleanupQueue.ReclaimEstimate estimate) =>
+        ByteFormat.Format(Frees(entry, estimate)) + (entry.Items.Any(i => i.IsMeasuring) ? " · measuring…" : "");
 
     /// <summary>Moving to the Recycle Bin frees nothing on its own; say when it does.</summary>
     public static string FreeSummary(CleanupQueue.ReclaimEstimate estimate)
@@ -783,11 +809,12 @@ public sealed class BasketWindow : Window
 
     public static string ConfirmMessage(IReadOnlyList<CleanupQueue.StagedItem> items, CleanupQueue.ReclaimEstimate estimate)
     {
-        string text = $"Moves {Count(items.Count, "item")} to the Recycle Bin — nothing is deleted permanently. ";
+        string text = $"Moves {Count(CleanupQueue.Entries(items).Count, "item")} to the Recycle Bin — nothing is deleted permanently. ";
         text += estimate.IsLowerBound || estimate.IsCalculating ? "At least " : "About ";
         text += $"{ByteFormat.Format(estimate.Bytes)} is freed once you empty the Recycle Bin.";
         if (estimate.HeldByUnqueuedCopies > 0)
             text += $" {ByteFormat.Format(estimate.HeldByUnqueuedCopies)} stays in use because other copies or links of these files aren’t in the basket.";
+        if (items.FirstOrDefault(i => i.Group is not null)?.Group is { } session) text += " " + session.Note;
         if (items.Select(i => CleanupRecipes.RecipeFor(i.Path)).FirstOrDefault(r => r is { TrashIsUnsafe: true }) is { } recipe)
             text += $" Warning: the basket includes data a tool manages itself — `{recipe.Command}` is the safe way to clean it.";
         return text;
@@ -861,7 +888,8 @@ public sealed class BasketWindow : Window
     /// </summary>
     public static Outcome DescribeCommit(CleanupQueue.CommitReport report, CleanupQueue.CommitReport? deleted, int left)
     {
-        var moved = report.Entries.Where(e => e.Error is null).Select(e => e.Item.Path).ToList();
+        // A session is one item, named neutrally: its parts' paths say nothing more.
+        var moved = CleanupQueue.Entries(report.Entries.Where(e => e.Error is null).Select(e => e.Item)).Select(e => e.Group?.Name ?? e.Items[0].Path).ToList();
         var gone = deleted?.Entries.Where(e => e.Error is null).Select(e => e.Item.Path).ToList() ?? [];
         string headline = gone.Count == 0 ? $"{Count(moved.Count, "item")} moved to the Recycle Bin"
             : moved.Count == 0 ? $"{Count(gone.Count, "item")} deleted permanently"

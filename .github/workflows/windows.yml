@@ -34,3 +34,18 @@ jobs:
 
       - name: Test
         run: dotnet test windows/DiskMap.Win.slnx
+
+      # Opens the real AI apps page and basket on a made-up profile, so a broken
+      # control fails here and the pictures can be looked at.
+      - name: Render the AI apps page
+        env:
+          FREEDISK_RENDER_DIR: ${{ runner.temp }}\renders
+        run: dotnet test windows/tests/DiskMap.App.Tests --no-build --filter RenderTheRealPage
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: windows-ai-apps
+          path: ${{ runner.temp }}\renders\*.png
+          if-no-files-found: ignore
+          retention-days: 14

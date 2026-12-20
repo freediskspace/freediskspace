@@ -1,0 +1,397 @@
+{
+ "_comment": "Where AI apps keep their data on Windows (issue #95; Mac: Sources/DiskMapCore/ai-apps.json, same apps, names and words). Patterns start at '~/' (the profile), '%APPDATA%/', '%LOCALAPPDATA%/', '%TEMP%/' or, for an app whose data folder moved between versions, '{data}/', which means each folder in its 'data'. '*' matches part of one name. 'roots' are every place the app writes; 'parts' name what is inside them, first match wins, anything unnamed is 'Other files'. Parts with the same name are added up. 'joins' means the folder holds one entry per session id, which is counted with that session. 'advice' is fine, review, warn or never; 'lose' says what removing it costs. The files that may never be moved are in CleanupQueue.cs, not here. 'verified' is when the layout was last checked on a real PC.",
+ "apps": [
+  {
+   "id": "claude",
+   "name": "Claude",
+   "reader": "claudeCode",
+   "verified": "2026-12-20",
+   "data": [
+    "%LOCALAPPDATA%/Claude-Data/claude*",
+    "%APPDATA%/Claude",
+    "%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude"
+   ],
+   "roots": [
+    "~/.claude",
+    "~/.claude.json",
+    "{data}",
+    "%LOCALAPPDATA%/Claude-Data",
+    "%LOCALAPPDATA%/claude-cli-nodejs",
+    "~/.local/share/claude",
+    "%TEMP%/claude*",
+    "%LOCALAPPDATA%/Packages/Claude_*"
+   ],
+   "parts": [
+    {
+     "pattern": "{data}/vm_bundles",
+     "name": "Virtual machine",
+     "advice": "review",
+     "lose": "Claude downloads it again at full size if you use it. Files kept inside the machine are lost. In Claude, Settings › This computer › System › Storage frees it safely."
+    },
+    {
+     "pattern": "{data}/claude-code-vm",
+     "name": "Virtual machine",
+     "advice": "review",
+     "lose": "Claude downloads it again if you use it. In Claude, Settings › This computer › System › Storage frees it safely."
+    },
+    {
+     "pattern": "{data}/scratch-workspaces",
+     "name": "Scratch workspaces",
+     "advice": "warn",
+     "lose": "Files Claude made for you in chats without a project folder. They may be the only copy."
+    },
+    {
+     "pattern": "{data}/local-agent-mode-sessions",
+     "name": "Cowork sessions",
+     "advice": "warn",
+     "lose": "Those conversations and the files in them."
+    },
+    {
+     "pattern": "{data}/claude-code-sessions",
+     "name": "Session list",
+     "advice": "warn",
+     "lose": "Titles and settings of your Code sessions."
+    },
+    {
+     "pattern": "{data}/claude-code*",
+     "name": "App versions",
+     "advice": "review",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.local/share/claude",
+     "name": "App versions",
+     "advice": "review",
+     "lose": "The claude command stops working until you reinstall it."
+    },
+    {
+     "pattern": "{data}/Cache*",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "{data}/*Cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/claude-cli-nodejs",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.claude/cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.claude/file-history",
+     "name": "Undo history",
+     "advice": "review",
+     "lose": "/rewind can't restore files in those sessions.",
+     "joins": "Undo history"
+    },
+    {
+     "pattern": "~/.claude/uploads",
+     "name": "Attachments",
+     "advice": "review",
+     "lose": "Files you attached to those sessions.",
+     "joins": "Attachments"
+    },
+    {
+     "pattern": "~/.claude/tasks",
+     "name": "Task lists",
+     "advice": "review",
+     "lose": "Task lists of those sessions.",
+     "joins": "Task lists"
+    },
+    {
+     "pattern": "~/.claude/debug",
+     "name": "Debug logs",
+     "advice": "fine",
+     "lose": "Logs only.",
+     "joins": "Debug logs"
+    },
+    {
+     "pattern": "~/.claude/session-env",
+     "name": "Shell settings",
+     "advice": "fine",
+     "lose": "Shell settings saved for those sessions.",
+     "joins": "Shell settings"
+    },
+    {
+     "pattern": "~/.claude/skills",
+     "name": "Skills",
+     "advice": "warn",
+     "lose": "Skills you installed or wrote."
+    },
+    {
+     "pattern": "~/.claude/plugins",
+     "name": "Plugins",
+     "advice": "review",
+     "lose": "Plugins need installing again."
+    },
+    {
+     "pattern": "~/.claude/backups",
+     "name": "Settings backups",
+     "advice": "review",
+     "lose": "Older copies of Claude's settings."
+    },
+    {
+     "pattern": "{data}/logs",
+     "name": "Logs",
+     "advice": "fine",
+     "lose": "Logs only."
+    },
+    {
+     "pattern": "%TEMP%/claude*",
+     "name": "Temp files",
+     "advice": "review",
+     "lose": "Scratch files of running and past sessions. Close Claude first."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/Packages/Claude_*",
+     "name": "App data",
+     "advice": "warn",
+     "lose": "The Claude app's sign-in and settings."
+    }
+   ]
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "reader": "codex",
+   "verified": "2026-12-20",
+   "roots": [
+    "~/.codex",
+    "%APPDATA%/Codex",
+    "~/.cache/codex-runtimes",
+    "%TEMP%/codex-*",
+    "%LOCALAPPDATA%/OpenAI/Codex",
+    "%LOCALAPPDATA%/Packages/OpenAI.Codex_*",
+    "%LOCALAPPDATA%/Packages/OpenAI.CodexPrimaryRuntime*"
+   ],
+   "parts": [
+    {
+     "pattern": "~/.codex/*.sqlite*",
+     "name": "Databases",
+     "advice": "never",
+     "lose": "Codex keeps its session list, history and memory here."
+    },
+    {
+     "pattern": "~/.codex/sqlite",
+     "name": "Databases",
+     "advice": "never",
+     "lose": "Codex keeps its session list, history and memory here."
+    },
+    {
+     "pattern": "~/.codex/.tmp",
+     "name": "Temp files",
+     "advice": "review",
+     "lose": "Scratch files. Close Codex first."
+    },
+    {
+     "pattern": "~/.codex/tmp",
+     "name": "Temp files",
+     "advice": "review",
+     "lose": "Scratch files. Close Codex first."
+    },
+    {
+     "pattern": "%TEMP%/codex-*",
+     "name": "Temp files",
+     "advice": "review",
+     "lose": "Scratch files. Close Codex first."
+    },
+    {
+     "pattern": "~/.codex/cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/OpenAI/Codex/Cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.cache/codex-runtimes",
+     "name": "Runtimes",
+     "advice": "review",
+     "lose": "Codex downloads Python and Node for itself again."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/Packages/OpenAI.CodexPrimaryRuntime*",
+     "name": "Runtimes",
+     "advice": "review",
+     "lose": "Codex downloads Python and Node for itself again."
+    },
+    {
+     "pattern": "~/.codex/plugins",
+     "name": "Plugins",
+     "advice": "review",
+     "lose": "Plugins need installing again."
+    },
+    {
+     "pattern": "~/.codex/skills",
+     "name": "Skills",
+     "advice": "warn",
+     "lose": "Skills you installed or wrote."
+    },
+    {
+     "pattern": "~/.codex/computer-use",
+     "name": "Computer use",
+     "advice": "review",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.codex/generated_images",
+     "name": "Generated images",
+     "advice": "warn",
+     "lose": "Images Codex made for you."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/Packages/OpenAI.Codex_*/LocalCache/Local/Codex/Logs",
+     "name": "Logs",
+     "advice": "fine",
+     "lose": "Logs only."
+    },
+    {
+     "pattern": "%APPDATA%/Codex",
+     "name": "App data",
+     "advice": "warn",
+     "lose": "The Codex app's sign-in and settings."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/OpenAI/Codex",
+     "name": "App data",
+     "advice": "warn",
+     "lose": "The Codex app's sign-in and settings."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/Packages/OpenAI.Codex_*",
+     "name": "App data",
+     "advice": "warn",
+     "lose": "The Codex app's sign-in and settings."
+    }
+   ]
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "formerNames": [
+    "Grok Build"
+   ],
+   "verified": "2026-12-20",
+   "roots": [
+    "~/.cursor",
+    "%APPDATA%/Cursor",
+    "%TEMP%/cursor-compile-cache",
+    "%LOCALAPPDATA%/Cursor",
+    "%LOCALAPPDATA%/cursor-updater"
+   ],
+   "parts": [
+    {
+     "pattern": "%APPDATA%/Cursor/User/globalStorage/state.vscdb*",
+     "name": "Chat database",
+     "advice": "never",
+     "lose": "Your chats and settings. Deleting chats in Cursor doesn't shrink it."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/User/globalStorage",
+     "name": "Extension data",
+     "advice": "warn",
+     "lose": "What extensions saved, and Cursor's chat search."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/User/workspaceStorage",
+     "name": "Per-project data",
+     "advice": "warn",
+     "lose": "Chats and layout saved per project."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/User/History",
+     "name": "Local file history",
+     "advice": "warn",
+     "lose": "Older versions of files you edited."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/Cached*",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/*Cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/Cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/WebStorage",
+     "name": "Web storage",
+     "advice": "review",
+     "lose": "Sign-ins and data of pages opened inside Cursor."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/Partitions",
+     "name": "Built-in browser",
+     "advice": "review",
+     "lose": "Sign-ins and data of pages opened inside Cursor."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/logs",
+     "name": "Logs",
+     "advice": "fine",
+     "lose": "Logs only."
+    },
+    {
+     "pattern": "%TEMP%/cursor-compile-cache",
+     "name": "Caches",
+     "advice": "fine",
+     "lose": "Nothing you made. It downloads or rebuilds when needed."
+    },
+    {
+     "pattern": "~/.cursor/extensions",
+     "name": "Extensions",
+     "advice": "review",
+     "lose": "Extensions download again."
+    },
+    {
+     "pattern": "~/.cursor/projects",
+     "name": "Agent data per project",
+     "advice": "warn",
+     "lose": "Agent transcripts and notes per project."
+    },
+    {
+     "pattern": "~/.cursor/plugins",
+     "name": "Plugins",
+     "advice": "review",
+     "lose": "Plugins need installing again."
+    },
+    {
+     "pattern": "%APPDATA%/Cursor/snapshots",
+     "name": "Snapshots",
+     "advice": "warn",
+     "lose": "Copies of your files Cursor keeps to undo its own changes."
+    },
+    {
+     "pattern": "%LOCALAPPDATA%/cursor-updater",
+     "name": "Downloaded updates",
+     "advice": "review",
+     "lose": "Nothing you made. Cursor downloads its next update again."
+    }
+   ]
+  }
+ ]
+}

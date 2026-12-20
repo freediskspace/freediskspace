@@ -19,7 +19,36 @@ public sealed record CleanupRecord(
     DateTimeOffset Date,
     List<CleanupRecord.Item> Items)
 {
-    public sealed record Item(string OriginalPath, string TrashedPath, long Bytes);
+    /// <param name="Group">
+    /// Items with the same group are one thing to the user, such as a Claude session. A neutral
+    /// name: titles are never saved. Missing in records of older versions.
+    /// </param>
+    public sealed record Item(string OriginalPath, string TrashedPath, long Bytes, string? Group = null);
+
+    /// <summary>One line in History: a single item, or everything in a group.</summary>
+    public sealed record Row(IReadOnlyList<Item> Items)
+    {
+        public string Name => Items[0].Group ?? Path.GetFileName(Items[0].OriginalPath.TrimEnd('\\', '/'));
+        public string Folder => Path.GetDirectoryName(Items[0].OriginalPath.TrimEnd('\\', '/')) ?? Items[0].OriginalPath;
+        public long Bytes { get; } = Items.Sum(i => i.Bytes);
+    }
+
+    /// <summary>Items as the user sees them, in order.</summary>
+    [JsonIgnore]
+    public List<Row> Rows
+    {
+        get
+        {
+            var rows = new List<Row>();
+            var groups = new Dictionary<string, List<Item>>();
+            foreach (var group in Items.GroupBy(i => i.Group ?? ""))
+                if (group.Key.Length > 0) groups[group.Key] = group.ToList();
+            foreach (var item in Items)
+                if (item.Group is not { Length: > 0 } name) rows.Add(new Row([item]));
+                else if (groups.Remove(name, out var parts)) rows.Add(new Row(parts));
+            return rows;
+        }
+    }
 
     public static string DefaultPath() =>
         Path.Combine(UserFolders.StateDirectory, "last-cleanup.json");

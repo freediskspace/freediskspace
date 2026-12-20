@@ -104,7 +104,7 @@ struct AIAppCatalogTests {
         #expect(shed.sessions.first?.title == "Build a shed")
 
         let shared = Set(claude.shared.map(\.name))
-        #expect(shared.isSuperset(of: ["Virtual machine", "Caches", "Undo history of removed sessions", "Other files"]))
+        #expect(shared.isSuperset(of: ["Virtual machine", "Caches", "Session list", "Undo history of removed sessions", "Other files"]))
     }
 
     /// Every byte once: the app's total is exactly its folders in the scan

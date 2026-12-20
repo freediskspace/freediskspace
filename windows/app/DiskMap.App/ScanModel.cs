@@ -357,6 +357,9 @@ public sealed class ScanModel : ViewModelBase
 
     public ObservableCollection<CleanupQueue.StagedItem> StagedItems { get; } = [];
 
+    /// <summary>The basket as the user sees it: a Claude session is one entry.</summary>
+    public List<CleanupQueue.Entry> Basket => CleanupQueue.Entries(StagedItems);
+
     /// <summary>Latest reclaim figure — recomputed by the queue's own measurements.</summary>
     private CleanupQueue.ReclaimEstimate _reclaimEstimate = CleanupQueue.ReclaimEstimate.Empty;
     public CleanupQueue.ReclaimEstimate ReclaimEstimate { get => _reclaimEstimate; private set => Set(ref _reclaimEstimate, value); }
@@ -398,6 +401,54 @@ public sealed class ScanModel : ViewModelBase
             OnPropertyChanged(nameof(Developer));
         }
         catch { /* the page builds its own when opened */ }
+    }
+
+    private (FileTree Tree, long[] Totals, List<AiAppStorage> Apps)? _aiApps;
+    private (FileTree Tree, long[] Totals)? _buildingAiApps;
+
+    /// <summary>
+    /// AI apps by project and session for the current scan; null until <see cref="BuildAiApps"/> has
+    /// run. Holds session titles, so it is never saved, exported or logged.
+    /// </summary>
+    public IReadOnlyList<AiAppStorage>? AiApps =>
+        _aiApps is { } a && ReferenceEquals(a.Tree, _tree) && ReferenceEquals(a.Totals, _totals) ? a.Apps : null;
+
+    /// <summary>Groups them off the UI thread, once per scan and size basis, when the tab first asks.</summary>
+    public async void BuildAiApps(Action ready)
+    {
+        if (_tree is not { } tree || _rootPath is not { } root || _totals.Length != tree.Count || AiApps is not null) return;
+        var totals = _totals;
+        if (_buildingAiApps is { } b && ReferenceEquals(b.Tree, tree) && ReferenceEquals(b.Totals, totals)) return;
+        _buildingAiApps = (tree, totals);
+        List<AiAppStorage> apps;
+        try { apps = await Task.Run(() => AiAppCatalog.Build(tree, root, totals)); }
+        catch { apps = []; }
+        _buildingAiApps = null;
+        if (ReferenceEquals(tree, _tree) && ReferenceEquals(totals, _totals)) _aiApps = (tree, totals, apps);
+        ready();
+    }
+
+    /// <summary>Claude sessions open right now, refreshed while the AI apps tab shows.</summary>
+    public ClaudeSessions.Live LiveClaudeSessions { get; private set; } = ClaudeSessions.Live.Nothing;
+
+    /// <summary>True when something opened or closed since the last look.</summary>
+    public async Task<bool> RefreshLiveSessionsAsync()
+    {
+        var live = await Task.Run(() => ClaudeSessions.WhatIsOpen());
+        if (live.SameAs(LiveClaudeSessions)) return false;
+        LiveClaudeSessions = live;
+        return true;
+    }
+
+    /// <summary>The Developer tab to open next, asked for from Ctrl+K.</summary>
+    public string? RequestedDeveloperTab { get; set; }
+    public event Action? DeveloperTabRequested;
+
+    public void ShowDeveloperTab(string tab)
+    {
+        RequestedDeveloperTab = tab;
+        ShowPage("Developer Storage");
+        DeveloperTabRequested?.Invoke();   // it may be the page already showing
     }
 
     /// <summary>Raised by pages/inspector to switch the main navigation (e.g. "View in File Browser").</summary>
@@ -528,6 +579,7 @@ public sealed class ScanModel : ViewModelBase
             Cleanup.SetScanContext(scanned.Tree, path, scanned.ScanMarker,
                 scanned.DeniedDirectoryIds);
             if (basis != _sizeBasis) await RerollAsync();
+            _ = GiveBackMemoryAsync();
         }
         catch (OperationCanceledException)
         {
@@ -545,6 +597,21 @@ public sealed class ScanModel : ViewModelBase
             ScanPhase = "walking";
             _scanCts = null;
         }
+    }
+
+    /// <summary>
+    /// A scan of millions of files uses far more memory than the tree it leaves behind, and .NET
+    /// keeps what it once had: 2.7 GB after a rescan, with 0.8 GB in use (measured on a PC,
+    /// 2026-12-20). Once the pages have drawn and the scan is saved, the rest goes back to Windows.
+    /// </summary>
+    private async Task GiveBackMemoryAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Run(() =>
+        {
+            ScanCache.WaitForPendingSaves();
+            if (!IsScanning) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        });
     }
 
     /// <summary>Rescan the current root — the top bar's button.</summary>
@@ -758,6 +825,12 @@ public sealed class ScanModel : ViewModelBase
             if (notify) Toast($"{Tree.NameOf(nodeId)} changed since this saved scan — rescan to add it");
             return false;
         }
+        // Said before the "are you sure?" question: a yes there couldn't add it.
+        if (notify && !IsStaged(path) && CleanupQueue.Refusal(path) is { } refused)
+        {
+            Toast(refused);
+            return false;
+        }
         if (verdict.Advice == CleanupAdvice.Warn
             && !(notify && ConfirmRisky?.Invoke(Tree.NameOf(nodeId), verdict) == true))
             return false;
@@ -769,8 +842,33 @@ public sealed class ScanModel : ViewModelBase
             if (notify) ToastAdded(1);
         }
         // The queue refuses what is already in it and what it never takes (even after "Add anyway").
-        else if (notify) Toast(IsStaged(path) ? "Already in the basket" : "This can't go in the basket");
+        else if (notify) Toast(IsStaged(path) ? "Already in the basket" : CleanupQueue.Refusal(path) ?? "This can't go in the basket");
         return ok;
+    }
+
+    /// <summary>The neutral name a session has in the basket's records and History.</summary>
+    internal static string SessionName(string id) => "Claude session " + id[..8];
+
+    /// <summary>
+    /// Adds one Claude session, all its parts as one entry. Nothing is ever added without the user
+    /// pressing the button for that session.
+    /// </summary>
+    public async Task StageSessionAsync(AiSession session)
+    {
+        if (Tree is not { } tree || RootPath is not { } root) return;
+        var totals = _totals;
+        // Files are looked up on disk now; sizes come from the scan and are measured again in the basket.
+        string? refused = await Task.Run(() =>
+        {
+            var sizes = session.Parts.SelectMany(p => p.Nodes).Distinct().Where(n => n < totals.Length).Select(n => (Path: tree.PathOf(n, root), Size: totals[n])).ToList();
+            var paths = ClaudeSessions.FilesOf(session.Id).Select(p => (p, sizes.Where(s => s.Path.Equals(p, StringComparison.OrdinalIgnoreCase)
+                || s.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)).Sum(s => s.Size))).ToList();
+            var group = new CleanupQueue.Group(session.Title, SessionName(session.Id),
+                "You can’t reopen this session once the Recycle Bin is emptied. The Claude app may still list it.");
+            return Cleanup.StageGroup(group, paths, "Claude sessions");
+        });
+        RefreshStaged();
+        Toast(refused ?? "Added the session to the basket — Ctrl+Shift+Delete to review");
     }
 
     /// <summary>

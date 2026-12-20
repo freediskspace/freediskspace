@@ -48,6 +48,32 @@ public sealed class CleanupHistory
     /// <summary>The saved history, or — the first run after updating — one seeded from the last cleanup.</summary>
     public static CleanupHistory LoadOrSeed(string? path = null) => Load(path) ?? Seeded(CleanupRecord.Load());
 
+    /// <summary>
+    /// Adds the last cleanup if it never got here, because the app was closed by force or crashed
+    /// while it was still moving things (issue #36). Called once at start.
+    /// </summary>
+    public static void AdoptLast(string? path = null)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                if (CleanupRecord.Load() is not { Items.Count: > 0 } last) return;
+                var history = Load(path) ?? new CleanupHistory();
+                if (history.Adopt(last)) history.Save(path);
+            }
+            catch { /* a failed history write never stops the app from opening */ }
+        }
+    }
+
+    /// <summary>False when it is already there.</summary>
+    internal bool Adopt(CleanupRecord last)
+    {
+        if (last.Items.Count == 0 || Entries.Any(e => (e.Record.Date - last.Date).Duration() < TimeSpan.FromSeconds(1))) return false;
+        Append(last);
+        return true;
+    }
+
     /// <summary>Written whole and atomically.</summary>
     public void Save(string? path = null)
     {
@@ -79,6 +105,14 @@ public sealed class CleanupHistory
         entry.Restored.Contains(item.TrashedPath) ? ItemState.PutBack
         : existsInTrash(item.TrashedPath) ? ItemState.InTrash
         : ItemState.TrashEmptied;
+
+    /// <summary>A row is in the Recycle Bin while any of its parts still is.</summary>
+    public static ItemState State(CleanupRecord.Row row, Entry entry, Func<string, bool> existsInTrash)
+    {
+        var states = row.Items.Select(i => State(i, entry, existsInTrash)).ToList();
+        if (states.Contains(ItemState.InTrash)) return ItemState.InTrash;
+        return states.All(s => s == ItemState.PutBack) ? ItemState.PutBack : ItemState.TrashEmptied;
+    }
 
     /// <summary>Bytes moved to the Recycle Bin and not put back, over every cleanup.</summary>
     public long FreedBytes =>
